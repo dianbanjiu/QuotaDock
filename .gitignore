@@ -1,0 +1,15 @@
+/target/
+**/*.rs.bk
+
+# Editor and local machine state
+/.idea/
+/.vscode/
+*.swp
+*.swo
+
+# Runtime-local files
+*.log
+*.tmp
+*.bak
+/logs/
+/data/

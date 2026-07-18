@@ -1,0 +1,101 @@
+import { Button, HorizontalBox, VerticalBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    title: "QuotaDock";
+    preferred-width: 680px;
+    preferred-height: 520px;
+    min-width: 580px;
+    min-height: 420px;
+
+    callback hide-requested();
+
+    VerticalBox {
+        padding: 28px;
+        spacing: 18px;
+
+        Text {
+            text: "QuotaDock";
+            font-size: 28px;
+            font-weight: 700;
+            color: #182026;
+        }
+
+        Text {
+            text: "Subscription traffic monitor";
+            font-size: 16px;
+            color: #52616b;
+        }
+
+        Rectangle {
+            height: 1px;
+            background: #d8dee3;
+        }
+
+        VerticalBox {
+            spacing: 8px;
+
+            Text {
+                text: "Status";
+                font-size: 14px;
+                font-weight: 700;
+                color: #182026;
+            }
+
+            Text {
+                text: "Running from the Windows system tray.";
+                font-size: 14px;
+                color: #52616b;
+            }
+        }
+
+        HorizontalBox {
+            alignment: end;
+
+            Button {
+                text: "Hide to Tray";
+                clicked => {
+                    root.hide-requested();
+                }
+            }
+        }
+    }
+}
+
+export component AppTray inherits SystemTrayIcon {
+    icon: @image-url("../assets/tray-normal.svg");
+    title: "QuotaDock";
+    tooltip: "QuotaDock";
+
+    callback open-requested();
+    callback hide-requested();
+    callback quit-requested();
+
+    clicked => {
+        root.open-requested();
+    }
+
+    Menu {
+        MenuItem {
+            title: "Open QuotaDock";
+            activated => {
+                root.open-requested();
+            }
+        }
+
+        MenuItem {
+            title: "Hide Window";
+            activated => {
+                root.hide-requested();
+            }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            title: "Exit";
+            activated => {
+                root.quit-requested();
+            }
+        }
+    }
+}

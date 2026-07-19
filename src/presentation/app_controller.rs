@@ -1109,6 +1109,7 @@ fn locale_from_index(index: i32) -> Locale {
 mod tests {
     use super::*;
     use crate::domain::ProviderKind;
+    use slint::Model;
 
     #[test]
     fn ui_state_helpers_preserve_drafts_and_map_editor_feedback() {
@@ -1188,6 +1189,8 @@ mod tests {
             window.global::<crate::app::Strings>().get_nav_overview(),
             "總覽"
         );
+
+        assert_ui_layout_matrix(&window);
     }
 
     #[test]
@@ -1207,7 +1210,6 @@ mod tests {
         assert!(app_window.contains("min-width: 760px"));
         assert!(app_window.contains("TopToolbar"));
         assert!(!app_window.contains("SideNavigation"));
-        assert!(!app_window.contains("Timer"));
         assert!(navigation.contains("inherits FocusScope"));
         assert!(navigation.contains("focus-on-tab-navigation: true"));
         assert!(navigation.contains("Key.Return"));
@@ -1220,6 +1222,12 @@ mod tests {
         assert!(account_item.contains("IconButton"));
         assert!(progress.contains("x: 0px"));
         assert!(progress.contains("root.usage-ratio > 1 ? 1"));
+        assert!(overview.contains("viewport-height: max(self.visible-height"));
+        assert!(overview.contains("width: account-scroll.visible-width"));
+        assert!(overview.contains("alignment: start"));
+        assert!(!overview.contains("visible-width - 14px"));
+        assert_eq!(overview.matches("vertical-stretch: 1").count(), 1);
+        assert!(account_item.contains("parent.width - self.width - Theme.card-padding"));
         assert!(details.contains("delete-requested(string, string)"));
         assert!(details.contains("TrafficHistoryPlaceholder"));
         assert!(editor.contains("ComboBox"));
@@ -1232,8 +1240,84 @@ mod tests {
         assert!(settings_section.contains("@children"));
         assert!(setting_row.contains("Switch"));
         assert!(setting_row.contains("ComboBox"));
+        for ui_source in [
+            app_window,
+            navigation,
+            toolbar,
+            account_item,
+            progress,
+            overview,
+            details,
+            editor,
+            settings,
+            settings_section,
+            setting_row,
+        ] {
+            assert!(!ui_source.contains("Timer"));
+            assert!(!ui_source.contains("animation"));
+        }
         for scrollable_page in [overview, details, editor, settings] {
             assert!(scrollable_page.contains("ScrollView"));
+        }
+    }
+
+    fn assert_ui_layout_matrix(window: &MainWindow) {
+        for (width, height) in [(760, 500), (1000, 680), (1200, 760)] {
+            window
+                .window()
+                .set_size(slint::PhysicalSize::new(width, height));
+            let actual = window.window().size();
+            assert_eq!(actual.width, width);
+            assert_eq!(actual.height, height);
+        }
+
+        let strings = window.global::<crate::app::Strings>();
+        for locale_index in 0..=2 {
+            strings.set_locale_index(locale_index);
+            assert!(!strings.get_nav_overview().is_empty());
+            assert!(!strings.get_nav_settings().is_empty());
+            assert!(!strings.get_refresh_all().is_empty());
+            assert!(!strings.get_add_account().is_empty());
+            assert!(!strings.get_settings_automatic().is_empty());
+            assert!(!strings.get_account_count_singular().is_empty());
+        }
+
+        let theme = window.global::<crate::app::Theme>();
+        theme.set_mode(1);
+        assert!(!theme.get_dark());
+        theme.set_mode(2);
+        assert!(theme.get_dark());
+
+        let sample = AccountCardData {
+            id: uuid::Uuid::new_v4().to_string().into(),
+            name: "Long account name for responsive layout".into(),
+            provider_name: "Just My Socks".into(),
+            status_text: "Available".into(),
+            remaining_text: "74.28 GB".into(),
+            total_text: "100.00 GB".into(),
+            used_text: "25.72 GB".into(),
+            usage_percent_text: "25.72%".into(),
+            remaining_percent_text: "74.28%".into(),
+            usage_ratio: 0.2572,
+            estimated_reset_text: "2026-08-06 00:00".into(),
+            last_updated_text: "2026-07-19 12:00".into(),
+            recent_error_text: "-".into(),
+            has_snapshot: true,
+            has_valid_usage: true,
+            enabled: true,
+            ..Default::default()
+        };
+        for account_count in [0, 1, 4] {
+            window.set_overview_accounts(ModelRc::new(VecModel::from(vec![
+                sample.clone();
+                account_count
+            ])));
+            assert_eq!(window.get_overview_accounts().row_count(), account_count);
+        }
+
+        for page in 0..=3 {
+            window.set_current_page(page);
+            assert_eq!(window.get_current_page(), page);
         }
     }
 }

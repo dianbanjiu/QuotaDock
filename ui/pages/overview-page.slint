@@ -31,7 +31,7 @@ export component OverviewPage inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             Text {
-                text: root.accounts.length + " " + Strings.account-count;
+                text: root.accounts.length == 1 ? "1 " + Strings.account-count-singular : root.accounts.length + " " + Strings.account-count;
                 font-size: Theme.caption-font-size;
                 color: Theme.text-secondary;
                 vertical-alignment: center;
@@ -43,11 +43,6 @@ export component OverviewPage inherits Rectangle {
             add-account-requested => { root.add-account-requested(); }
         }
 
-        Rectangle {
-            visible: root.accounts.length == 0;
-            vertical-stretch: 1;
-        }
-
         account-scroll := ScrollView {
             visible: root.accounts.length > 0;
             vertical-stretch: 1;
@@ -57,6 +52,7 @@ export component OverviewPage inherits Rectangle {
             account-list := VerticalBox {
                 width: account-scroll.visible-width;
                 height: account-scroll.viewport-height;
+                alignment: start;
                 spacing: Theme.card-gap;
                 padding-bottom: 12px;
 

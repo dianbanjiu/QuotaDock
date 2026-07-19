@@ -46,13 +46,17 @@ pub fn account_card_view_model(
             is_refreshing,
             locale,
         ),
-        AccountQueryState::Failed { error } => empty_card(
-            account,
-            &prefixed_error(locale, Key::Failed, error),
-            AccountStatusKind::Failed,
-            is_refreshing,
-            locale,
-        ),
+        AccountQueryState::Failed { error } => {
+            let mut view = empty_card(
+                account,
+                translate(locale, Key::Failed),
+                AccountStatusKind::Failed,
+                is_refreshing,
+                locale,
+            );
+            view.recent_error_text = prefixed_error(locale, Key::Failed, error);
+            view
+        }
     };
     if !account.enabled {
         view.status_text = translate(locale, Key::Disabled).to_string();
@@ -181,7 +185,7 @@ fn snapshot_state(
         traffic_status(snapshot, has_valid_usage)
     };
     let status_text = match stale_error {
-        Some(error) => prefixed_error(locale, Key::Stale, error),
+        Some(_) => translate(locale, Key::Stale).to_string(),
         None if is_over_quota => translate(locale, Key::OverQuota).to_string(),
         None => translate(locale, Key::Available).to_string(),
     };
@@ -240,11 +244,7 @@ fn empty_card(
         usage_ratio: 0.0,
         estimated_reset_text: "-".to_string(),
         last_updated_text: "-".to_string(),
-        recent_error_text: if status_kind == AccountStatusKind::Failed {
-            status_text.to_string()
-        } else {
-            "-".to_string()
-        },
+        recent_error_text: "-".to_string(),
         is_refreshing,
         has_snapshot: false,
         has_valid_usage: false,
@@ -401,7 +401,7 @@ mod tests {
             Locale::En,
         );
 
-        assert_eq!(view.status_text, "Failed: request timeout");
+        assert_eq!(view.status_text, "Failed");
         assert_eq!(view.recent_error_text, "Failed: request timeout");
         assert_eq!(view.remaining_text, "-");
         assert_eq!(view.status_kind, AccountStatusKind::Failed);
@@ -422,7 +422,7 @@ mod tests {
             Locale::En,
         );
 
-        assert!(view.status_text.contains("Stale"));
+        assert_eq!(view.status_text, "Stale");
         assert_eq!(view.recent_error_text, "network failed");
         assert_eq!(view.status_kind, AccountStatusKind::Stale);
         assert_eq!(view.remaining_text, "76.00 GB");

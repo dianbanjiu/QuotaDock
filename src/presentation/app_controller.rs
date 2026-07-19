@@ -739,6 +739,8 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
             )
         })
         .collect::<Vec<_>>();
+    window.set_toolbar_has_enabled_accounts(cards.iter().any(|card| card.enabled));
+    window.set_toolbar_is_refreshing(cards.iter().any(|card| card.is_refreshing));
     let detail = state.selected_account_id.and_then(|selected_id| {
         cards
             .iter()
@@ -1191,20 +1193,24 @@ mod tests {
     #[test]
     fn declarative_ui_keeps_responsive_keyboard_and_scroll_contracts() {
         let app_window = include_str!("../../ui/app-window.slint");
-        let navigation = include_str!("../../ui/components/side-navigation.slint");
+        let navigation = include_str!("../../ui/components/navigation-tabs.slint");
+        let toolbar = include_str!("../../ui/components/top-toolbar.slint");
         let overview = include_str!("../../ui/pages/overview-page.slint");
         let details = include_str!("../../ui/pages/account-details-page.slint");
         let editor = include_str!("../../ui/pages/account-editor-page.slint");
         let settings = include_str!("../../ui/pages/settings-page.slint");
 
-        assert!(app_window.contains("min-width: 600px"));
-        assert!(app_window.contains("root.width < 760px"));
+        assert!(app_window.contains("min-width: 760px"));
+        assert!(app_window.contains("TopToolbar"));
+        assert!(!app_window.contains("SideNavigation"));
         assert!(!app_window.contains("Timer"));
         assert!(navigation.contains("inherits FocusScope"));
         assert!(navigation.contains("focus-on-tab-navigation: true"));
         assert!(navigation.contains("Key.Return"));
         assert!(navigation.contains("Key.Space"));
         assert!(navigation.contains("accessible-role: button"));
+        assert!(toolbar.contains("refresh-all-requested"));
+        assert!(toolbar.contains("add-account-requested"));
         for scrollable_page in [overview, details, editor, settings] {
             assert!(scrollable_page.contains("ScrollView"));
         }

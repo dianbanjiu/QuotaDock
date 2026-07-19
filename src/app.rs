@@ -114,6 +114,11 @@ fn configure_window(window: &MainWindow, controller: &AppController) {
     });
 
     let controller_clone = controller.clone();
+    window.on_refresh_all_requested(move || {
+        controller_clone.refresh_all();
+    });
+
+    let controller_clone = controller.clone();
     window.on_add_account_requested(move || {
         controller_clone.show_add_account_entry();
     });

@@ -4,6 +4,8 @@ export global Theme {
     in-out property <int> mode: 0;
     out property <bool> dark: root.mode == 2 || (root.mode == 0 && Palette.color-scheme == ColorScheme.dark);
     in-out property <color> window-background: root.dark ? #171b1f : #f4f6f8;
+    in-out property <color> toolbar-background: root.dark ? #1d2227 : #fbfcfd;
+    in-out property <color> toolbar-hover: root.dark ? #30373d : #edf2f5;
     in-out property <color> navigation-background: root.dark ? #101316 : #18232b;
     in-out property <color> navigation-selected: root.dark ? #303942 : #2c3b46;
     in-out property <color> surface: root.dark ? #22282d : #ffffff;
@@ -12,9 +14,22 @@ export global Theme {
     in-out property <color> text-primary: root.dark ? #f1f3f4 : #172027;
     in-out property <color> text-secondary: root.dark ? #aeb8bf : #596873;
     in-out property <color> text-on-dark: #f5f7f8;
+    in-out property <color> text-on-accent: #ffffff;
+    in-out property <color> text-disabled: root.dark ? #78838b : #9aa5ac;
     in-out property <color> normal-accent: #2f7d6d;
     in-out property <color> warning-accent: #c18424;
     in-out property <color> critical-accent: #c45732;
     in-out property <color> error-accent: #b33a3a;
     in-out property <color> stale-accent: #7b61a8;
+    in-out property <color> primary-hover: root.dark ? #3f9584 : #286c5e;
+    in-out property <color> tooltip-background: root.dark ? #eef1f3 : #253038;
+    in-out property <color> tooltip-text: root.dark ? #172027 : #ffffff;
+
+    out property <length> toolbar-height: 68px;
+    out property <length> content-padding: 32px;
+    out property <length> action-size: 36px;
+    out property <length> control-radius: 8px;
+    out property <length> app-title-font-size: 24px;
+    out property <length> body-font-size: 14px;
+    out property <length> caption-font-size: 12px;
 }

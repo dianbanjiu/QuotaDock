@@ -1,4 +1,4 @@
-import { Button, CheckBox, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
 
 component InfoColumn inherits VerticalBox {
     in property <string> label;
@@ -102,9 +102,14 @@ export component MainWindow inherits Window {
             background: #d8dee3;
         }
 
-        VerticalBox {
-            visible: root.current-page == 0;
-            spacing: 14px;
+        Rectangle {
+            vertical-stretch: 1;
+
+            VerticalBox {
+                visible: root.current-page == 0;
+                width: parent.width;
+                height: parent.height;
+                spacing: 14px;
 
             Text {
                 text: root.overview-account-name;
@@ -183,9 +188,19 @@ export component MainWindow inherits Window {
             }
         }
 
-        VerticalBox {
-            visible: root.current-page == 1;
-            spacing: 12px;
+            settings-scroll := ScrollView {
+                visible: root.current-page == 1;
+                width: parent.width;
+                height: parent.height;
+                viewport-width: self.width;
+                viewport-height: max(self.visible-height, settings-content.preferred-height);
+                viewport-y: 0px;
+
+                settings-content := VerticalBox {
+                    width: settings-scroll.visible-width - 16px;
+                    height: settings-scroll.viewport-height;
+                    spacing: 12px;
+                    padding-bottom: 20px;
 
             Text {
                 text: "Account";
@@ -220,40 +235,54 @@ export component MainWindow inherits Window {
                     color: #52616b;
                 }
 
-                Rectangle {
-                    visible: !root.settings-query-url-revealed;
-                    height: 32px;
-                    min-width: 360px;
-                    background: #f2f5f7;
-                    border-color: #c8d1d8;
-                    border-width: 1px;
-                    border-radius: 4px;
+                VerticalBox {
+                    spacing: 8px;
 
-                    Text {
-                        text: root.settings-query-url-mask;
-                        vertical-alignment: center;
-                        x: 10px;
-                        color: #52616b;
+                    Rectangle {
+                        height: 40px;
+
+                        Rectangle {
+                            visible: !root.settings-query-url-revealed;
+                            width: parent.width;
+                            height: parent.height;
+                            background: #f2f5f7;
+                            border-color: #c8d1d8;
+                            border-width: 1px;
+                            border-radius: 4px;
+
+                            Text {
+                                text: root.settings-query-url-mask;
+                                vertical-alignment: center;
+                                x: 10px;
+                                color: #52616b;
+                            }
+                        }
+
+                        LineEdit {
+                            visible: root.settings-query-url-revealed;
+                            width: parent.width;
+                            height: parent.height;
+                            text <=> root.settings-query-url;
+                        }
                     }
-                }
 
-                LineEdit {
-                    visible: root.settings-query-url-revealed;
-                    text <=> root.settings-query-url;
-                    min-width: 360px;
-                }
+                    HorizontalBox {
+                        alignment: end;
+                        spacing: 8px;
 
-                Button {
-                    text: root.settings-query-url-revealed ? "Hide" : "Show";
-                    clicked => {
-                        root.toggle-query-url-requested();
-                    }
-                }
+                        Button {
+                            text: root.settings-query-url-revealed ? "Hide" : "Show";
+                            clicked => {
+                                root.toggle-query-url-requested();
+                            }
+                        }
 
-                Button {
-                    text: "Test";
-                    clicked => {
-                        root.test-connection-requested();
+                        Button {
+                            text: "Test";
+                            clicked => {
+                                root.test-connection-requested();
+                            }
+                        }
                     }
                 }
             }
@@ -393,21 +422,23 @@ export component MainWindow inherits Window {
                 }
             }
 
-            HorizontalBox {
-                alignment: end;
-                spacing: 12px;
+                HorizontalBox {
+                    alignment: end;
+                    spacing: 12px;
 
-                Text {
-                    text: root.status-message;
-                    color: #52616b;
-                    vertical-alignment: center;
-                }
-
-                Button {
-                    text: "Save";
-                    clicked => {
-                        root.save-settings-requested();
+                    Text {
+                        text: root.status-message;
+                        color: #52616b;
+                        vertical-alignment: center;
                     }
+
+                    Button {
+                        text: "Save";
+                        clicked => {
+                            root.save-settings-requested();
+                        }
+                    }
+                }
                 }
             }
         }

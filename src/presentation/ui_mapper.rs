@@ -1,9 +1,11 @@
 use chrono::{DateTime, Local, Utc};
 
 use crate::domain::{
-    AccountQueryState, ProviderKind, SubscriptionAccount, TrafficSnapshot, TrafficUnit,
+    AccountQueryState, GeneralSettings, NotificationSettings, ProviderKind, SubscriptionAccount,
+    TrafficAlertLevel, TrafficSnapshot, TrafficUnit,
 };
-use crate::presentation::state::AccountViewState;
+use crate::presentation::state::{AccountViewState, TrayIconStatus, TrayViewState};
+use crate::services::alert_service::alert_level_for;
 
 pub fn account_view_state(
     account: Option<&SubscriptionAccount>,
@@ -75,6 +77,71 @@ pub fn format_ratio(ratio: f64) -> String {
     format!("{percent:.2}%")
 }
 
+pub fn tray_view_state(
+    account: Option<&SubscriptionAccount>,
+    query_state: &AccountQueryState,
+    general: &GeneralSettings,
+    notifications: &NotificationSettings,
+    auto_refresh_paused: bool,
+) -> TrayViewState {
+    let account_title = account
+        .map(|account| account.name.clone())
+        .unwrap_or_else(|| "No account configured".to_string());
+    let refresh_mode_title = if !general.auto_refresh_enabled {
+        "Automatic Refresh Disabled".to_string()
+    } else if auto_refresh_paused {
+        "Resume Automatic Refresh".to_string()
+    } else {
+        "Pause Automatic Refresh".to_string()
+    };
+    let startup_title = if general.start_with_windows {
+        "Disable Start with Windows".to_string()
+    } else {
+        "Enable Start with Windows".to_string()
+    };
+
+    match snapshot_for_tray(query_state) {
+        Some(snapshot) => {
+            let remaining = format_bytes(snapshot.remaining_bytes, general.traffic_unit);
+            let total = format_bytes(snapshot.total_bytes, general.traffic_unit);
+            let reset = snapshot
+                .estimated_next_reset_at
+                .map(format_reset_date)
+                .unwrap_or_else(|| "Unknown reset date".to_string());
+            let status = match query_state {
+                AccountQueryState::Stale { .. } => TrayIconStatus::Error,
+                _ => icon_status_for_alert(alert_level_for(snapshot, notifications)),
+            };
+
+            TrayViewState {
+                tooltip: format!("{account_title}: {remaining} remaining, {reset}"),
+                account_title,
+                remaining_title: format!("Remaining {remaining} / {total}"),
+                reset_title: format!("Estimated reset {reset}"),
+                refresh_mode_title,
+                startup_title,
+                icon_status: status,
+            }
+        }
+        None => {
+            let detail = match query_state {
+                AccountQueryState::Failed { error } => format!("Refresh failed: {error}"),
+                AccountQueryState::Loading => "Refreshing...".to_string(),
+                _ => "No traffic data".to_string(),
+            };
+            TrayViewState {
+                tooltip: format!("QuotaDock: {detail}"),
+                account_title,
+                remaining_title: detail,
+                reset_title: "Estimated reset -".to_string(),
+                refresh_mode_title,
+                startup_title,
+                icon_status: TrayIconStatus::Error,
+            }
+        }
+    }
+}
+
 fn snapshot_state(
     account_name: String,
     provider_name: String,
@@ -130,6 +197,31 @@ fn provider_name(provider: ProviderKind) -> &'static str {
     match provider {
         ProviderKind::JustMySocks => "Just My Socks",
     }
+}
+
+fn snapshot_for_tray(query_state: &AccountQueryState) -> Option<&TrafficSnapshot> {
+    match query_state {
+        AccountQueryState::Available(snapshot)
+        | AccountQueryState::Stale {
+            snapshot,
+            last_error: _,
+        } => Some(snapshot),
+        AccountQueryState::NeverFetched
+        | AccountQueryState::Loading
+        | AccountQueryState::Failed { .. } => None,
+    }
+}
+
+fn icon_status_for_alert(level: TrafficAlertLevel) -> TrayIconStatus {
+    match level {
+        TrafficAlertLevel::Normal => TrayIconStatus::Normal,
+        TrafficAlertLevel::Low => TrayIconStatus::Warning,
+        TrafficAlertLevel::Critical | TrafficAlertLevel::Exhausted => TrayIconStatus::Critical,
+    }
+}
+
+fn format_reset_date(value: DateTime<Local>) -> String {
+    value.format("%Y-%m-%d").to_string()
 }
 
 fn format_local_datetime(value: DateTime<Local>) -> String {
@@ -227,6 +319,49 @@ mod tests {
     }
 
     #[test]
+    fn maps_tray_icon_status_from_remaining_thresholds() {
+        let account = account();
+        let settings = NotificationSettings::default();
+        let general = GeneralSettings::default();
+
+        let normal = tray_view_state(
+            Some(&account),
+            &AccountQueryState::Available(snapshot(account.id)),
+            &general,
+            &settings,
+            false,
+        );
+        let warning = tray_view_state(
+            Some(&account),
+            &AccountQueryState::Available(snapshot_with_remaining(account.id, 15)),
+            &general,
+            &settings,
+            false,
+        );
+        let critical = tray_view_state(
+            Some(&account),
+            &AccountQueryState::Available(snapshot_with_remaining(account.id, 8)),
+            &general,
+            &settings,
+            false,
+        );
+        let failed = tray_view_state(
+            Some(&account),
+            &AccountQueryState::Failed {
+                error: "timeout".to_string(),
+            },
+            &general,
+            &settings,
+            false,
+        );
+
+        assert_eq!(normal.icon_status, TrayIconStatus::Normal);
+        assert_eq!(warning.icon_status, TrayIconStatus::Warning);
+        assert_eq!(critical.icon_status, TrayIconStatus::Critical);
+        assert_eq!(failed.icon_status, TrayIconStatus::Error);
+    }
+
+    #[test]
     fn settings_debug_redacts_query_url() {
         let settings = crate::services::SettingsViewState {
             account_name: "Primary".to_string(),
@@ -253,19 +388,26 @@ mod tests {
     }
 
     fn snapshot(account_id: Uuid) -> TrafficSnapshot {
+        snapshot_with_remaining(account_id, 76)
+    }
+
+    fn snapshot_with_remaining(account_id: Uuid, remaining_percent: u8) -> TrafficSnapshot {
         let reset_at = match Local.with_ymd_and_hms(2026, 8, 6, 0, 0, 0) {
             chrono::LocalResult::Single(value) => Some(value),
             chrono::LocalResult::Ambiguous(value, _) => Some(value),
             chrono::LocalResult::None => None,
         };
+        let total_bytes = 100_000_000_000;
+        let remaining_bytes = total_bytes * u64::from(remaining_percent) / 100;
+        let used_bytes = total_bytes.saturating_sub(remaining_bytes);
         TrafficSnapshot {
             account_id,
             provider: ProviderKind::JustMySocks,
-            total_bytes: 100_000_000_000,
-            used_bytes: 24_000_000_000,
-            remaining_bytes: 76_000_000_000,
-            usage_ratio: 0.24,
-            remaining_ratio: 0.76,
+            total_bytes,
+            used_bytes,
+            remaining_bytes,
+            usage_ratio: used_bytes as f64 / total_bytes as f64,
+            remaining_ratio: remaining_bytes as f64 / total_bytes as f64,
             reset_day_of_month: Some(6),
             estimated_next_reset_at: reset_at,
             fetched_at: Utc

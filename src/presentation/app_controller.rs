@@ -1,8 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use crate::app::MainWindow;
+use slint::ComponentHandle;
+
+use crate::app::{AppTray, MainWindow};
 use crate::domain::{AccountQueryState, TrafficUnit};
-use crate::presentation::ui_mapper::account_view_state;
+use crate::presentation::state::TrayIconStatus;
+use crate::presentation::ui_mapper::{account_view_state, tray_view_state};
 use crate::services::refresh_scheduler::{
     RefreshExecutor, RefreshScheduler, RefreshSchedulerEvent, RefreshSchedulerOptions,
 };
@@ -16,6 +19,7 @@ pub struct AppController {
 struct AppControllerInner {
     service: Arc<ApplicationService>,
     ui: slint::Weak<MainWindow>,
+    tray: slint::Weak<AppTray>,
     state: Mutex<AppState>,
     scheduler: RefreshScheduler,
 }
@@ -24,10 +28,12 @@ impl AppController {
     pub fn new(
         service: Arc<ApplicationService>,
         ui: slint::Weak<MainWindow>,
+        tray: slint::Weak<AppTray>,
     ) -> Result<Self, crate::services::ServiceError> {
         let state = service.app_state()?;
         let executor: Arc<dyn RefreshExecutor> = service.clone();
         let ui_weak = ui.clone();
+        let tray_weak = tray.clone();
         let service_for_inner = service.clone();
         let inner = Arc::new_cyclic(|weak: &std::sync::Weak<AppControllerInner>| {
             let weak_for_events = weak.clone();
@@ -39,6 +45,7 @@ impl AppController {
             AppControllerInner {
                 service: service_for_inner,
                 ui: ui_weak,
+                tray: tray_weak,
                 state: Mutex::new(state),
                 scheduler: RefreshScheduler::start(
                     executor,
@@ -83,6 +90,73 @@ impl AppController {
 
     pub fn refresh_all(&self) {
         self.inner.scheduler.refresh_all();
+    }
+
+    pub fn show_overview(&self) {
+        if let Some(window) = self.inner.ui.upgrade() {
+            window.set_current_page(0);
+            show_window(&window);
+        }
+    }
+
+    pub fn show_settings(&self) {
+        if let Some(window) = self.inner.ui.upgrade() {
+            window.set_current_page(1);
+            show_window(&window);
+        }
+    }
+
+    pub fn should_start_hidden(&self, background_arg: bool) -> bool {
+        background_arg
+            || self
+                .inner
+                .state
+                .lock()
+                .map(|state| state.general_settings.start_minimized)
+                .unwrap_or(true)
+    }
+
+    pub fn toggle_auto_refresh_pause(&self) {
+        let Ok(state) = self.inner.state.lock() else {
+            return;
+        };
+
+        if !state.general_settings.auto_refresh_enabled {
+            drop(state);
+            self.set_status_message("Automatic refresh is disabled in settings".to_string());
+            return;
+        }
+
+        if state.auto_refresh_paused {
+            drop(state);
+            self.resume_refresh();
+        } else {
+            drop(state);
+            self.pause_refresh();
+        }
+    }
+
+    pub fn toggle_start_with_windows(&self) {
+        let enabled = self
+            .inner
+            .state
+            .lock()
+            .map(|state| !state.general_settings.start_with_windows)
+            .unwrap_or(false);
+
+        match self.inner.service.set_start_with_windows(enabled) {
+            Ok(mut state) => {
+                state.status_message = if enabled {
+                    "Start with Windows enabled".to_string()
+                } else {
+                    "Start with Windows disabled".to_string()
+                };
+                self.replace_state(state);
+            }
+            Err(error) => {
+                self.set_status_message(format!("Startup setting failed: {error}"));
+            }
+        }
     }
 
     pub fn save_settings_from_ui(&self) {
@@ -185,10 +259,10 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
             set_status_message_inner(inner, "Refresh schedule updated".to_string());
         }
         RefreshSchedulerEvent::Paused => {
-            set_status_message_inner(inner, "Automatic refresh paused".to_string());
+            set_refresh_pause_state_inner(inner, true, "Automatic refresh paused".to_string());
         }
         RefreshSchedulerEvent::Resumed => {
-            set_status_message_inner(inner, "Automatic refresh resumed".to_string());
+            set_refresh_pause_state_inner(inner, false, "Automatic refresh resumed".to_string());
         }
         RefreshSchedulerEvent::ConnectionTestFinished(Ok(())) => {
             set_status_message_inner(inner, "Connection test succeeded".to_string());
@@ -240,20 +314,34 @@ fn set_status_message_inner(inner: &AppControllerInner, status_message: String) 
     invoke_state_sync(inner, state.clone());
 }
 
+fn set_refresh_pause_state_inner(inner: &AppControllerInner, paused: bool, status_message: String) {
+    let Ok(mut state) = inner.state.lock() else {
+        return;
+    };
+    state.auto_refresh_paused = paused;
+    state.status_message = status_message;
+    invoke_state_sync(inner, state.clone());
+}
+
 fn invoke_state_sync(inner: &AppControllerInner, state: AppState) {
     let ui = inner.ui.clone();
+    let tray = inner.tray.clone();
     let fallback_state = state.clone();
     let result = slint::invoke_from_event_loop(move || {
-        let Some(window) = ui.upgrade() else {
-            return;
-        };
-        apply_state_to_window(&window, &state);
+        if let Some(window) = ui.upgrade() {
+            apply_state_to_window(&window, &state);
+        }
+        if let Some(tray) = tray.upgrade() {
+            apply_state_to_tray(&tray, &state);
+        }
     });
 
-    if result.is_err()
-        && let Some(window) = inner.ui.upgrade()
-    {
+    let invoke_failed = result.is_err();
+    if invoke_failed && let Some(window) = inner.ui.upgrade() {
         apply_state_to_window(&window, &fallback_state);
+    }
+    if invoke_failed && let Some(tray) = inner.tray.upgrade() {
+        apply_state_to_tray(&tray, &fallback_state);
     }
 }
 
@@ -324,6 +412,35 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
             .into(),
     );
     window.set_status_message(state.status_message.clone().into());
+}
+
+fn apply_state_to_tray(tray: &AppTray, state: &AppState) {
+    let view = tray_view_state(
+        state.selected_account.as_ref(),
+        &state.account,
+        &state.general_settings,
+        &state.notification_settings,
+        state.auto_refresh_paused,
+    );
+
+    tray.set_tray_account_title(view.account_title.into());
+    tray.set_tray_remaining_title(view.remaining_title.into());
+    tray.set_tray_reset_title(view.reset_title.into());
+    tray.set_tray_refresh_mode_title(view.refresh_mode_title.into());
+    tray.set_tray_startup_title(view.startup_title.into());
+    tray.set_tray_tooltip(view.tooltip.into());
+    tray.set_tray_icon_status(match view.icon_status {
+        TrayIconStatus::Normal => 0,
+        TrayIconStatus::Warning => 1,
+        TrayIconStatus::Critical => 2,
+        TrayIconStatus::Error => 3,
+    });
+}
+
+fn show_window(window: &MainWindow) {
+    if let Err(error) = window.show() {
+        tracing::error!(?error, "failed to show main window");
+    }
 }
 
 fn mask_query_url(query_url: &str) -> String {

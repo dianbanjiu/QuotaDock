@@ -14,3 +14,22 @@ pub struct AccountViewState {
     pub has_snapshot: bool,
     pub usage_ratio_value: f32,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayIconStatus {
+    Normal,
+    Warning,
+    Critical,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayViewState {
+    pub account_title: String,
+    pub remaining_title: String,
+    pub reset_title: String,
+    pub refresh_mode_title: String,
+    pub startup_title: String,
+    pub tooltip: String,
+    pub icon_status: TrayIconStatus,
+}

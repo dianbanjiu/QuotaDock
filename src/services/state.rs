@@ -12,6 +12,7 @@ pub struct AppState {
     pub notification_settings: NotificationSettings,
     pub settings: SettingsViewState,
     pub status_message: String,
+    pub auto_refresh_paused: bool,
 }
 
 impl fmt::Debug for AppState {
@@ -24,6 +25,7 @@ impl fmt::Debug for AppState {
             .field("notification_settings", &self.notification_settings)
             .field("settings", &self.settings)
             .field("status_message", &self.status_message)
+            .field("auto_refresh_paused", &self.auto_refresh_paused)
             .finish()
     }
 }

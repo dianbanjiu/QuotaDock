@@ -3,6 +3,7 @@
 pub mod alert_service;
 pub mod app_service;
 pub mod refresh_scheduler;
+pub mod startup_service;
 pub mod state;
 pub mod traffic_service;
 

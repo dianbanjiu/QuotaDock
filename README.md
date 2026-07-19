@@ -8,9 +8,10 @@ The current implementation provides:
 
 - Rust 2024 Cargo project.
 - Slint main window and `SystemTrayIcon`.
-- Tray menu actions for opening, hiding, and exiting.
+- Tray menu status for the current account, remaining traffic, estimated reset date, refresh, overview, settings, pause/resume, startup, and exit.
+- Preset tray icons for normal, warning, critical, and error states.
 - Window close requests hide the window instead of ending the process.
-- Windows named Mutex based single-instance guard.
+- Windows named Mutex based single-instance guard with lightweight named-event activation of the primary window.
 - Basic `tracing` initialization.
 - Layered source directory skeleton.
 - UI-independent domain models for accounts, providers, query states, and traffic snapshots.
@@ -34,8 +35,8 @@ The current implementation provides:
 - Consecutive refresh-failure notifications that reset after the next successful refresh.
 - Traffic reset detection based on a large used-traffic drop near the expected reset date, with old alert state cleared for the new cycle.
 - Windows toast notification integration with redacted failure logging.
-
-Windows startup integration is intentionally left for a later phase.
+- Current-user Windows startup integration using `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the `--background` argument.
+- Startup registry reconciliation rewrites the current executable path when the program has moved.
 
 ## Build
 

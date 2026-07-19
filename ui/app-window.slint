@@ -415,12 +415,24 @@ export component MainWindow inherits Window {
 }
 
 export component AppTray inherits SystemTrayIcon {
-    icon: @image-url("../assets/tray-normal.svg");
+    in-out property <int> tray-icon-status: 0;
+    in-out property <string> tray-account-title: "No account configured";
+    in-out property <string> tray-remaining-title: "No traffic data";
+    in-out property <string> tray-reset-title: "Estimated reset -";
+    in-out property <string> tray-refresh-mode-title: "Pause Automatic Refresh";
+    in-out property <string> tray-startup-title: "Enable Start with Windows";
+    in-out property <string> tray-tooltip: "QuotaDock";
+
+    icon: root.tray-icon-status == 1 ? @image-url("../assets/tray-warning.svg") : root.tray-icon-status == 2 ? @image-url("../assets/tray-critical.svg") : root.tray-icon-status == 3 ? @image-url("../assets/tray-error.svg") : @image-url("../assets/tray-normal.svg");
     title: "QuotaDock";
-    tooltip: "QuotaDock";
+    tooltip: root.tray-tooltip;
 
     callback open-requested();
     callback hide-requested();
+    callback settings-requested();
+    callback refresh-requested();
+    callback toggle-auto-refresh-requested();
+    callback toggle-startup-requested();
     callback quit-requested();
 
     clicked => {
@@ -429,16 +441,62 @@ export component AppTray inherits SystemTrayIcon {
 
     Menu {
         MenuItem {
-            title: "Open QuotaDock";
+            title: root.tray-account-title;
             activated => {
                 root.open-requested();
             }
         }
 
         MenuItem {
-            title: "Hide Window";
+            title: root.tray-remaining-title;
             activated => {
-                root.hide-requested();
+                root.open-requested();
+            }
+        }
+
+        MenuItem {
+            title: root.tray-reset-title;
+            activated => {
+                root.open-requested();
+            }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            title: "Refresh Now";
+            activated => {
+                root.refresh-requested();
+            }
+        }
+
+        MenuItem {
+            title: "Open Overview";
+            activated => {
+                root.open-requested();
+            }
+        }
+
+        MenuItem {
+            title: "Settings";
+            activated => {
+                root.settings-requested();
+            }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            title: root.tray-refresh-mode-title;
+            activated => {
+                root.toggle-auto-refresh-requested();
+            }
+        }
+
+        MenuItem {
+            title: root.tray-startup-title;
+            activated => {
+                root.toggle-startup-requested();
             }
         }
 

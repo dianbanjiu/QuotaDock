@@ -18,9 +18,10 @@ const APP_MUTEX_NAME: &str = "Local\\QuotaDock.SingleInstance";
 
 pub fn run() -> Result<(), AppError> {
     logger::init();
+    let background_start = std::env::args().any(|argument| argument == "--background");
 
     let instance = SingleInstance::acquire(APP_MUTEX_NAME)?;
-    let _instance_guard = match instance {
+    let mut instance_guard = match instance {
         InstanceState::Primary(guard) => {
             info!("primary application instance acquired");
             guard
@@ -34,11 +35,25 @@ pub fn run() -> Result<(), AppError> {
 
     let window = MainWindow::new()?;
     let tray = AppTray::new()?;
-    let controller = create_controller(&window)?;
+    let controller = create_controller(&window, &tray)?;
 
     configure_window(&window, &controller);
     configure_tray(&window, &tray, &controller);
     controller.initialize_ui();
+
+    let controller_clone = controller.clone();
+    let _activation_listener = instance_guard.start_activation_listener(move || {
+        let controller = controller_clone.clone();
+        if let Err(error) = slint::invoke_from_event_loop(move || {
+            controller.show_overview();
+        }) {
+            error!(?error, "failed to queue primary window activation");
+        }
+    })?;
+
+    if !controller.should_start_hidden(background_start) {
+        controller.show_overview();
+    }
 
     tray.show()?;
     info!("tray icon created; entering Slint event loop");
@@ -49,14 +64,18 @@ pub fn run() -> Result<(), AppError> {
     Ok(())
 }
 
-fn create_controller(window: &MainWindow) -> Result<AppController, AppError> {
+fn create_controller(window: &MainWindow, tray: &AppTray) -> Result<AppController, AppError> {
     #[cfg(windows)]
     let credentials = Arc::new(WindowsCredentialStore::new());
     #[cfg(not(windows))]
     let credentials = Arc::new(MemoryCredentialStore::default());
 
     let service = Arc::new(ApplicationService::from_env(credentials)?);
-    Ok(AppController::new(service, window.as_weak())?)
+    Ok(AppController::new(
+        service,
+        window.as_weak(),
+        tray.as_weak(),
+    )?)
 }
 
 fn configure_window(window: &MainWindow, controller: &AppController) {
@@ -92,14 +111,34 @@ fn configure_window(window: &MainWindow, controller: &AppController) {
 }
 
 fn configure_tray(window: &MainWindow, tray: &AppTray, controller: &AppController) {
-    let window_weak = window.as_weak();
+    let controller_clone = controller.clone();
     tray.on_open_requested(move || {
-        show_window(&window_weak);
+        controller_clone.show_overview();
     });
 
     let window_weak = window.as_weak();
     tray.on_hide_requested(move || {
         hide_window(&window_weak);
+    });
+
+    let controller_clone = controller.clone();
+    tray.on_settings_requested(move || {
+        controller_clone.show_settings();
+    });
+
+    let controller_clone = controller.clone();
+    tray.on_refresh_requested(move || {
+        controller_clone.refresh_now();
+    });
+
+    let controller_clone = controller.clone();
+    tray.on_toggle_auto_refresh_requested(move || {
+        controller_clone.toggle_auto_refresh_pause();
+    });
+
+    let controller_clone = controller.clone();
+    tray.on_toggle_startup_requested(move || {
+        controller_clone.toggle_start_with_windows();
     });
 
     let controller_clone = controller.clone();
@@ -110,16 +149,6 @@ fn configure_tray(window: &MainWindow, tray: &AppTray, controller: &AppControlle
             error!(?error, "failed to request Slint event loop shutdown");
         }
     });
-}
-
-fn show_window(window_weak: &slint::Weak<MainWindow>) {
-    let Some(window) = window_weak.upgrade() else {
-        return;
-    };
-
-    if let Err(error) = window.show() {
-        error!(?error, "failed to show main window");
-    }
 }
 
 fn hide_window(window_weak: &slint::Weak<MainWindow>) {

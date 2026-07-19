@@ -22,6 +22,9 @@ use crate::providers::just_my_socks::JustMySocksProvider;
 use crate::providers::registry::ProviderRegistry;
 use crate::services::alert_service::AlertService;
 use crate::services::refresh_scheduler::{RefreshExecutor, RefreshScheduleConfig};
+use crate::services::startup_service::{
+    MemoryStartupIntegration, StartupError, StartupIntegration, WindowsStartupIntegration,
+};
 use crate::services::state::{AppState, SettingsViewState};
 use crate::services::traffic_service::{TrafficService, TrafficServiceError};
 
@@ -29,6 +32,7 @@ pub struct ApplicationService {
     config_store: ConfigStore,
     cache_path: std::path::PathBuf,
     credentials: Arc<dyn CredentialStore + Send + Sync>,
+    startup: Arc<dyn StartupIntegration>,
     inner: Mutex<ServiceInner>,
 }
 
@@ -71,21 +75,38 @@ pub enum ServiceError {
 
     #[error("traffic error: {0}")]
     Traffic(#[from] TrafficServiceError),
+
+    #[error("startup error: {0}")]
+    Startup(#[from] StartupError),
 }
 
 impl ApplicationService {
     pub fn from_env(
         credentials: Arc<dyn CredentialStore + Send + Sync>,
     ) -> Result<Self, ServiceError> {
-        Self::new(AppPaths::from_env()?, credentials)
+        let startup = Arc::new(WindowsStartupIntegration::new()?);
+        Self::new_with_startup(AppPaths::from_env()?, credentials, startup)
     }
 
     pub fn new(
         paths: AppPaths,
         credentials: Arc<dyn CredentialStore + Send + Sync>,
     ) -> Result<Self, ServiceError> {
+        Self::new_with_startup(
+            paths,
+            credentials,
+            Arc::new(MemoryStartupIntegration::default()),
+        )
+    }
+
+    pub fn new_with_startup(
+        paths: AppPaths,
+        credentials: Arc<dyn CredentialStore + Send + Sync>,
+        startup: Arc<dyn StartupIntegration>,
+    ) -> Result<Self, ServiceError> {
         let config_store = ConfigStore::new(paths.config_file());
-        let config = config_store.load_or_default()?;
+        let mut config = config_store.load_or_default()?;
+        config.general.start_with_windows = startup.reconcile(config.general.start_with_windows)?;
         let cache_path = paths.cache_file();
         let traffic = Arc::new(build_traffic_service(
             cache_path.clone(),
@@ -101,6 +122,7 @@ impl ApplicationService {
             config_store,
             cache_path,
             credentials,
+            startup,
             inner: Mutex::new(ServiceInner {
                 config,
                 traffic,
@@ -134,6 +156,8 @@ impl ApplicationService {
             }
         }
 
+        self.startup
+            .set_enabled(config.general.start_with_windows)?;
         self.config_store.save(&config)?;
         if old_timeout != config.general.request_timeout_seconds {
             inner.traffic = Arc::new(build_traffic_service(
@@ -142,6 +166,17 @@ impl ApplicationService {
                 config.general.request_timeout_seconds,
             )?);
         }
+        inner.config = config;
+        self.state_from_config(&inner.config, &inner.traffic)
+    }
+
+    pub fn set_start_with_windows(&self, enabled: bool) -> Result<AppState, ServiceError> {
+        let mut inner = self.lock_inner()?;
+        let mut config = inner.config.clone();
+
+        self.startup.set_enabled(enabled)?;
+        config.general.start_with_windows = enabled;
+        self.config_store.save(&config)?;
         inner.config = config;
         self.state_from_config(&inner.config, &inner.traffic)
     }
@@ -257,6 +292,7 @@ impl ApplicationService {
             notification_settings: config.notifications.clone(),
             settings: self.settings_view_state(config),
             status_message: String::new(),
+            auto_refresh_paused: false,
         })
     }
 
@@ -416,5 +452,26 @@ mod tests {
         assert_eq!(state.general_settings.refresh_interval_minutes, 30);
         assert_eq!(state.general_settings.traffic_unit, TrafficUnit::Binary);
         assert_eq!(state.notification_settings.low_remaining_percent, 15);
+    }
+
+    #[test]
+    fn start_with_windows_toggle_updates_service_state() {
+        let roaming = TempDir::new().expect("roaming dir");
+        let local = TempDir::new().expect("local dir");
+        let paths = AppPaths::from_roots(roaming.path(), local.path());
+        let credentials = Arc::new(MemoryCredentialStore::default());
+        let startup = Arc::new(MemoryStartupIntegration::default());
+        let service =
+            ApplicationService::new_with_startup(paths, credentials, startup).expect("service");
+
+        let enabled = service
+            .set_start_with_windows(true)
+            .expect("enable startup");
+        let disabled = service
+            .set_start_with_windows(false)
+            .expect("disable startup");
+
+        assert!(enabled.general_settings.start_with_windows);
+        assert!(!disabled.general_settings.start_with_windows);
     }
 }

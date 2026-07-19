@@ -4,7 +4,7 @@ QuotaDock is a Rust + Slint Windows tray application for subscription traffic mo
 
 ## Current Scope
 
-Phase 1 provides the application skeleton:
+The current implementation provides:
 
 - Rust 2024 Cargo project.
 - Slint main window and `SystemTrayIcon`.
@@ -13,8 +13,12 @@ Phase 1 provides the application skeleton:
 - Windows named Mutex based single-instance guard.
 - Basic `tracing` initialization.
 - Layered source directory skeleton.
+- UI-independent domain models for accounts, providers, query states, and traffic snapshots.
+- Provider registry and `SubscriptionProvider` abstraction.
+- Just My Socks traffic fetching with URL validation, response size limits, safe traffic math, and host-only logging.
+- Estimated reset date calculation using the local timezone.
 
-Provider integration, configuration, refresh scheduling, caching, and alerts are intentionally left for later phases.
+Configuration, refresh scheduling, caching, and alerts are intentionally left for later phases.
 
 ## Build
 

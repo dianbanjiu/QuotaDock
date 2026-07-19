@@ -1201,6 +1201,8 @@ mod tests {
         let details = include_str!("../../ui/pages/account-details-page.slint");
         let editor = include_str!("../../ui/pages/account-editor-page.slint");
         let settings = include_str!("../../ui/pages/settings-page.slint");
+        let settings_section = include_str!("../../ui/components/settings-section.slint");
+        let setting_row = include_str!("../../ui/components/setting-row.slint");
 
         assert!(app_window.contains("min-width: 760px"));
         assert!(app_window.contains("TopToolbar"));
@@ -1224,6 +1226,12 @@ mod tests {
         assert!(editor.contains("test-requested"));
         assert!(editor.contains("save-requested"));
         assert!(editor.contains("delete-requested(string, string)"));
+        assert!(settings.contains("SettingsSection"));
+        assert!(settings.contains("Strings.settings-automatic"));
+        assert!(!settings.contains("PageHeader"));
+        assert!(settings_section.contains("@children"));
+        assert!(setting_row.contains("Switch"));
+        assert!(setting_row.contains("ComboBox"));
         for scrollable_page in [overview, details, editor, settings] {
             assert!(scrollable_page.contains("ScrollView"));
         }

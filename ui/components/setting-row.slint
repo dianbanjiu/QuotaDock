@@ -1,36 +1,90 @@
-import { Button, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+import { ComboBox, LineEdit, Switch } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
-import { Strings } from "../i18n/strings.slint";
 
-export component SettingRow inherits Rectangle {
+component SettingCopy inherits VerticalLayout {
     in property <string> label;
     in property <string> description;
-    in property <string> value-text;
-    in property <bool> control-enabled: true;
-    callback activated();
 
-    height: 54px;
+    spacing: 2px;
+
+    Text {
+        text: root.label;
+        color: Theme.text-primary;
+        font-size: Theme.body-font-size;
+        overflow: elide;
+    }
+    Text {
+        text: root.description;
+        color: Theme.text-secondary;
+        font-size: Theme.caption-font-size;
+        overflow: elide;
+    }
+}
+
+component RowFrame inherits Rectangle {
+    height: 58px;
     background: #00000000;
 
-    HorizontalBox {
-        spacing: 16px;
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.surface-muted;
+    }
 
-        VerticalBox {
-            spacing: 2px;
-            Text { text: root.label; color: Theme.text-primary; font-size: 13px; overflow: elide; }
-            Text { text: root.description; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+    @children
+}
+
+export component ToggleSettingRow inherits RowFrame {
+    in property <string> label;
+    in property <string> description;
+    in-out property <bool> value;
+    in property <bool> control-enabled: true;
+    callback committed();
+
+    HorizontalLayout {
+        spacing: 18px;
+
+        SettingCopy {
+            label: root.label;
+            description: root.description;
         }
         Rectangle { horizontal-stretch: 1; }
-        Button {
-            text: root.value-text;
+        Switch {
+            checked <=> root.value;
             enabled: root.control-enabled;
-            min-width: 118px;
-            clicked => { root.activated(); }
+            toggled => { root.committed(); }
         }
     }
 }
 
-export component NumericSettingRow inherits Rectangle {
+export component ChoiceSettingRow inherits RowFrame {
+    in property <string> label;
+    in property <string> description;
+    in property <[string]> options;
+    in-out property <int> current-index;
+    in property <bool> control-enabled: true;
+    callback committed();
+
+    HorizontalLayout {
+        spacing: 18px;
+
+        SettingCopy {
+            label: root.label;
+            description: root.description;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        ComboBox {
+            width: 170px;
+            model: root.options;
+            current-index <=> root.current-index;
+            enabled: root.control-enabled;
+            selected(value) => { root.committed(); }
+        }
+    }
+}
+
+export component NumericSettingRow inherits RowFrame {
     in property <string> label;
     in property <string> description;
     in-out property <string> value;
@@ -38,30 +92,28 @@ export component NumericSettingRow inherits Rectangle {
     in property <bool> control-enabled: true;
     callback committed();
 
-    height: 54px;
-    background: #00000000;
-
-    HorizontalBox {
+    HorizontalLayout {
         spacing: 10px;
 
-        VerticalBox {
-            spacing: 2px;
-            Text { text: root.label; color: Theme.text-primary; font-size: 13px; overflow: elide; }
-            Text { text: root.description; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+        SettingCopy {
+            label: root.label;
+            description: root.description;
         }
         Rectangle { horizontal-stretch: 1; }
         LineEdit {
+            width: 80px;
             text <=> root.value;
             enabled: root.control-enabled;
-            min-width: 74px;
-            max-width: 92px;
+            horizontal-alignment: right;
             accepted => { root.committed(); }
         }
-        Text { text: root.suffix; color: Theme.text-secondary; vertical-alignment: center; min-width: 30px; overflow: elide; }
-        Button {
-            text: Strings.apply;
-            enabled: root.control-enabled;
-            clicked => { root.committed(); }
+        Text {
+            text: root.suffix;
+            width: 44px;
+            color: Theme.text-secondary;
+            font-size: Theme.caption-font-size;
+            vertical-alignment: center;
+            overflow: elide;
         }
     }
 }

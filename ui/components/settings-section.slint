@@ -1,0 +1,30 @@
+import { Theme } from "../theme/tokens.slint";
+
+export component SettingsSection inherits Rectangle {
+    in property <string> title;
+
+    height: section-layout.preferred-height;
+    background: Theme.surface;
+    border-color: Theme.border;
+    border-width: 1px;
+    border-radius: Theme.card-radius;
+
+    section-layout := VerticalLayout {
+        padding-left: Theme.card-padding;
+        padding-right: Theme.card-padding;
+        padding-top: 14px;
+        padding-bottom: 10px;
+        spacing: 0px;
+
+        Text {
+            text: root.title;
+            height: 32px;
+            font-size: 16px;
+            font-weight: 700;
+            color: Theme.text-primary;
+            vertical-alignment: top;
+        }
+
+        @children
+    }
+}

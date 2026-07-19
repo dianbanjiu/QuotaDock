@@ -28,8 +28,8 @@ The current implementation provides:
 - Centralized traffic byte and ratio formatting for decimal GB and binary GiB display.
 - Compact top toolbar navigation with overview, settings, refresh-all, and add-account actions, plus full-width 120px account list items with provider identity, status pills, traffic progress, and right-aligned actions.
 - Left-aligned traffic progress with bounded ratios, explicit used/remaining text, and distinct unknown and over-quota states.
-- Account details page with explicit traffic totals and percentages, reset and last-success metadata, recent-error display, refresh/edit actions, and a lightweight history placeholder.
-- Provider-aware account editor for adding and editing Just My Socks accounts, testing unsaved connection data, validating fields, and confirming discarded changes.
+- Compact account details page with explicit traffic totals and percentages, reset and last-success metadata, recent-error display, refresh/edit/delete actions, and a lightweight history placeholder.
+- Provider-aware standalone account editor for adding and editing Just My Socks accounts, testing unsaved connection data, validating fields, deleting saved accounts, and confirming discarded changes.
 - Multi-account cards with per-account refresh, details, edit, connection test, enable/disable, and confirmed deletion actions.
 - Transactional account persistence keeps query URLs in Credential Manager and removes an account's credential, cache, and refresh schedule on deletion.
 - Automatic migration from the legacy single-account configuration shape to the versioned account array, preserving the credential key.

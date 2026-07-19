@@ -1,19 +1,39 @@
-import { Button, HorizontalBox, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Button, ScrollView, VerticalBox } from "std-widgets.slint";
 import { AccountCardData } from "../components/account-list-item.slint";
+import { IconButton } from "../components/icon-button.slint";
+import { ProviderIcon } from "../components/provider-icon.slint";
 import { StatusPill } from "../components/status-pill.slint";
 import { TrafficHistoryPlaceholder } from "../components/traffic-history-placeholder.slint";
 import { TrafficProgress } from "../components/traffic-progress.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
 
-component DetailRow inherits HorizontalBox {
+component DetailRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
-    spacing: 16px;
-    height: 24px;
 
-    Text { text: root.label; color: Theme.text-secondary; min-width: 150px; font-size: 13px; }
-    Text { text: root.value; color: Theme.text-primary; font-size: 13px; overflow: elide; }
+    height: 24px;
+    background: #00000000;
+
+    HorizontalLayout {
+        spacing: 16px;
+
+        Text {
+            text: root.label;
+            width: 150px;
+            color: Theme.text-secondary;
+            font-size: Theme.body-font-size;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            horizontal-stretch: 1;
+            color: Theme.text-primary;
+            font-size: Theme.body-font-size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
 }
 
 export component AccountDetailsPage inherits Rectangle {
@@ -22,25 +42,41 @@ export component AccountDetailsPage inherits Rectangle {
     callback back-requested();
     callback refresh-requested(string);
     callback edit-requested(string);
+    callback delete-requested(string, string);
 
+    property <bool> actions-open: false;
     background: #00000000;
 
-    VerticalBox {
+    VerticalLayout {
         spacing: 12px;
 
-        HorizontalBox {
-            height: 38px;
+        HorizontalLayout {
+            height: 36px;
             Button { text: Strings.back-overview; clicked => { root.back-requested(); } }
             Rectangle { horizontal-stretch: 1; }
         }
 
-        HorizontalBox {
-            spacing: 10px;
+        HorizontalLayout {
+            height: 48px;
+            spacing: 11px;
 
-            VerticalBox {
-                spacing: 3px;
-                Text { text: root.account.name; font-size: 25px; font-weight: 700; color: Theme.text-primary; overflow: elide; }
-                Text { text: root.account.provider-name; font-size: 13px; color: Theme.text-secondary; overflow: elide; }
+            ProviderIcon { provider-name: root.account.provider-name; }
+
+            VerticalLayout {
+                spacing: 2px;
+                Text {
+                    text: root.account.name;
+                    font-size: 21px;
+                    font-weight: 700;
+                    color: Theme.text-primary;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.account.provider-name;
+                    font-size: Theme.caption-font-size;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                }
             }
 
             Rectangle { horizontal-stretch: 1; }
@@ -51,6 +87,24 @@ export component AccountDetailsPage inherits Rectangle {
                 clicked => { root.refresh-requested(root.account.id); }
             }
             Button { text: Strings.edit; clicked => { root.edit-requested(root.account.id); } }
+            IconButton {
+                icon: "⋯";
+                tooltip: Strings.more;
+                activated => { root.actions-open = !root.actions-open; }
+            }
+        }
+
+        HorizontalLayout {
+            visible: root.actions-open;
+            height: root.actions-open ? 36px : 0px;
+            alignment: end;
+            Button {
+                text: Strings.delete;
+                clicked => {
+                    root.actions-open = false;
+                    root.delete-requested(root.account.id, root.account.name);
+                }
+            }
         }
 
         details-scroll := ScrollView {
@@ -59,28 +113,28 @@ export component AccountDetailsPage inherits Rectangle {
             viewport-height: max(self.visible-height, details-content.preferred-height);
 
             details-content := VerticalBox {
-                width: details-scroll.visible-width - 14px;
+                width: details-scroll.visible-width;
                 height: details-scroll.viewport-height;
-                spacing: 14px;
+                spacing: Theme.card-gap;
                 padding-bottom: 12px;
 
                 Rectangle {
-                    height: 214px;
+                    height: 178px;
                     background: Theme.surface;
                     border-color: Theme.border;
                     border-width: 1px;
-                    border-radius: 8px;
+                    border-radius: Theme.card-radius;
 
-                    VerticalBox {
-                        padding: 18px;
-                        spacing: 10px;
+                    VerticalLayout {
+                        padding: Theme.card-padding;
+                        spacing: 9px;
 
-                        Text { text: Strings.traffic-remaining; font-size: 12px; color: Theme.text-secondary; }
-                        Text { text: root.account.remaining-text; font-size: 28px; font-weight: 700; color: Theme.text-primary; }
+                        Text { text: Strings.traffic-remaining; font-size: Theme.caption-font-size; color: Theme.text-secondary; }
                         Text {
-                            text: root.account.has-snapshot ? Strings.traffic-used + " " + root.account.used-text + " / " + root.account.total-text : Strings.traffic-unavailable;
-                            font-size: 13px;
-                            color: Theme.text-secondary;
+                            text: root.account.has-snapshot ? root.account.remaining-text + " / " + root.account.total-text : Strings.traffic-unavailable;
+                            font-size: 25px;
+                            font-weight: 700;
+                            color: root.account.is-over-quota ? Theme.critical-accent : Theme.text-primary;
                             overflow: elide;
                         }
                         TrafficProgress {
@@ -88,10 +142,21 @@ export component AccountDetailsPage inherits Rectangle {
                             status-kind: root.account.status-kind;
                             has-valid-usage: root.account.has-valid-usage;
                         }
-                        HorizontalBox {
-                            Text { text: Strings.traffic-used + " " + root.account.usage-percent-text; color: Theme.text-secondary; font-size: 12px; }
+                        HorizontalLayout {
+                            Text {
+                                text: root.account.has-valid-usage ? Strings.traffic-used + " " + root.account.used-text + " · " + root.account.usage-percent-text : Strings.usage-unknown;
+                                color: Theme.text-secondary;
+                                font-size: Theme.body-font-size;
+                                overflow: elide;
+                            }
                             Rectangle { horizontal-stretch: 1; }
-                            Text { text: Strings.traffic-remaining + " " + root.account.remaining-percent-text; color: Theme.text-secondary; font-size: 12px; }
+                            Text {
+                                text: Strings.traffic-remaining + " " + root.account.remaining-percent-text;
+                                color: Theme.text-secondary;
+                                font-size: Theme.caption-font-size;
+                                horizontal-alignment: right;
+                                overflow: elide;
+                            }
                         }
                     }
                 }
@@ -101,10 +166,10 @@ export component AccountDetailsPage inherits Rectangle {
                     background: Theme.surface;
                     border-color: Theme.border;
                     border-width: 1px;
-                    border-radius: 8px;
+                    border-radius: Theme.card-radius;
 
-                    VerticalBox {
-                        padding: 18px;
+                    VerticalLayout {
+                        padding: Theme.card-padding;
                         spacing: 7px;
                         DetailRow { label: Strings.status; value: root.account.status-text; }
                         DetailRow { label: Strings.estimated-reset; value: root.account.estimated-reset-text; }
@@ -119,7 +184,7 @@ export component AccountDetailsPage inherits Rectangle {
                     visible: root.status-message != "";
                     text: root.status-message;
                     height: 20px;
-                    font-size: 12px;
+                    font-size: Theme.caption-font-size;
                     color: Theme.text-secondary;
                     overflow: elide;
                 }

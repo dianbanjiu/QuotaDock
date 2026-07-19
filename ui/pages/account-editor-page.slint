@@ -1,8 +1,14 @@
-import { Button, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
 import { ConfirmationDialog } from "../components/confirmation-dialog.slint";
 import { ProviderForm } from "../components/provider-form.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
+
+component FormLabel inherits Text {
+    font-size: Theme.caption-font-size;
+    color: Theme.text-secondary;
+    vertical-alignment: bottom;
+}
 
 export component AccountEditorPage inherits Rectangle {
     in-out property <int> mode;
@@ -25,15 +31,16 @@ export component AccountEditorPage inherits Rectangle {
     callback back-requested();
     callback test-requested();
     callback save-requested();
+    callback delete-requested(string, string);
 
     property <bool> confirm-discard: false;
     background: #00000000;
 
-    VerticalBox {
+    VerticalLayout {
         spacing: 12px;
 
-        HorizontalBox {
-            height: 38px;
+        HorizontalLayout {
+            height: 36px;
             Button {
                 text: Strings.back-overview;
                 clicked => {
@@ -47,12 +54,23 @@ export component AccountEditorPage inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
 
-        Text {
-            text: root.mode == 0 ? Strings.account-add-title : Strings.account-edit-title;
-            font-size: 25px;
-            font-weight: 700;
-            color: Theme.text-primary;
-            overflow: elide;
+        HorizontalLayout {
+            height: 36px;
+            Text {
+                text: root.mode == 0 ? Strings.account-add-title : Strings.account-edit-title;
+                font-size: 22px;
+                font-weight: 700;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                visible: root.mode == 1;
+                text: Strings.delete;
+                enabled: !root.is-testing && !root.is-saving;
+                clicked => { root.delete-requested(root.account-id, root.account-name); }
+            }
         }
 
         editor-scroll := ScrollView {
@@ -61,97 +79,131 @@ export component AccountEditorPage inherits Rectangle {
             viewport-height: max(self.visible-height, editor-content.preferred-height);
 
             editor-content := VerticalBox {
-                width: editor-scroll.visible-width - 14px;
+                width: editor-scroll.visible-width;
                 height: editor-scroll.viewport-height;
                 spacing: 12px;
                 padding-bottom: 12px;
 
-                Text { text: Strings.account-provider; font-size: 12px; color: Theme.text-secondary; }
-                Button {
-                    text: root.provider-index == 0 ? "Just My Socks" : Strings.unsupported-provider;
-                    enabled: false;
-                    min-width: 260px;
-                    horizontal-stretch: 0;
-                }
-
-                Text { text: Strings.account-name; font-size: 12px; color: Theme.text-secondary; }
-                LineEdit {
-                    text <=> root.account-name;
-                    edited => {
-                        root.has-unsaved-changes = true;
-                        root.name-error = "";
-                    }
-                }
-                Text {
-                    visible: root.name-error != "";
-                    text: root.name-error;
-                    height: root.name-error != "" ? 18px : 0px;
-                    font-size: 12px;
-                    color: Theme.error-accent;
-                    overflow: elide;
-                }
-
-                ProviderForm {
-                    provider-index: root.provider-index;
-                    query-url <=> root.query-url;
-                    query-url-revealed <=> root.query-url-revealed;
-                    query-url-error <=> root.query-url-error;
-                    form-edited => { root.has-unsaved-changes = true; }
-                }
-
-                HorizontalBox {
-                    Text { text: Strings.account-enabled; color: Theme.text-secondary; vertical-alignment: center; }
-                    Rectangle { horizontal-stretch: 1; }
-                    Button {
-                        text: root.enabled ? Strings.enabled : Strings.disabled;
-                        clicked => {
-                            root.enabled = !root.enabled;
-                            root.has-unsaved-changes = true;
-                        }
-                    }
-                }
-
                 Rectangle {
-                    visible: root.test-status != "";
-                    height: root.test-status != "" ? 116px : 0px;
+                    height: 356px
+                        + (root.name-error != "" ? 22px : 0px)
+                        + (root.query-url-error != "" ? 22px : 0px)
+                        + (root.test-status != "" ? 128px : 0px);
                     background: Theme.surface;
                     border-color: Theme.border;
                     border-width: 1px;
-                    border-radius: 6px;
+                    border-radius: Theme.card-radius;
 
-                    VerticalBox {
-                        padding: 14px;
-                        spacing: 5px;
-                        Text { text: root.test-status; font-weight: 700; color: Theme.text-primary; overflow: elide; }
-                        Text { visible: root.test-total != ""; text: Strings.traffic-total + ": " + root.test-total; color: Theme.text-secondary; overflow: elide; }
-                        Text { visible: root.test-used != ""; text: Strings.traffic-used + ": " + root.test-used; color: Theme.text-secondary; overflow: elide; }
-                        Text { visible: root.test-remaining != ""; text: Strings.traffic-remaining + ": " + root.test-remaining; color: Theme.text-secondary; overflow: elide; }
-                    }
-                }
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
 
-                HorizontalBox {
-                    alignment: end;
-                    spacing: 8px;
-                    Button {
-                        text: root.is-testing ? Strings.testing : Strings.test-connection;
-                        enabled: !root.is-testing && !root.is-saving;
-                        clicked => { root.test-requested(); }
-                    }
-                    Button {
-                        text: Strings.cancel;
-                        enabled: !root.is-testing && !root.is-saving;
-                        clicked => {
-                            if (root.has-unsaved-changes) {
-                                root.confirm-discard = true;
-                            } else {
-                                root.back-requested();
+                        VerticalLayout {
+                            spacing: 7px;
+                            FormLabel { text: Strings.account-provider; height: 18px; }
+                            ComboBox {
+                                model: ["Just My Socks"];
+                                current-index <=> root.provider-index;
+                                enabled: !root.is-testing && !root.is-saving;
+                                selected(value) => {
+                                    root.has-unsaved-changes = true;
+                                }
                             }
                         }
-                    }
-                    Button {
-                        text: root.is-saving ? Strings.saving : Strings.save;
-                        enabled: !root.is-testing && !root.is-saving;
-                        clicked => { root.save-requested(); }
+
+                        VerticalLayout {
+                            spacing: 7px;
+                            FormLabel { text: Strings.account-name; height: 18px; }
+                            LineEdit {
+                                text <=> root.account-name;
+                                enabled: !root.is-testing && !root.is-saving;
+                                edited => {
+                                    root.has-unsaved-changes = true;
+                                    root.name-error = "";
+                                }
+                            }
+                            Text {
+                                visible: root.name-error != "";
+                                text: root.name-error;
+                                height: root.name-error != "" ? 18px : 0px;
+                                font-size: Theme.caption-font-size;
+                                color: Theme.error-accent;
+                                overflow: elide;
+                            }
+                        }
+
+                        ProviderForm {
+                            provider-index: root.provider-index;
+                            query-url <=> root.query-url;
+                            query-url-revealed <=> root.query-url-revealed;
+                            query-url-error <=> root.query-url-error;
+                            control-enabled: !root.is-testing && !root.is-saving;
+                            form-edited => { root.has-unsaved-changes = true; }
+                        }
+
+                        HorizontalLayout {
+                            height: 38px;
+                            Text {
+                                text: Strings.account-enabled;
+                                color: Theme.text-secondary;
+                                font-size: Theme.body-font-size;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button {
+                                text: root.enabled ? Strings.enabled : Strings.disabled;
+                                enabled: !root.is-testing && !root.is-saving;
+                                clicked => {
+                                    root.enabled = !root.enabled;
+                                    root.has-unsaved-changes = true;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            visible: root.test-status != "";
+                            height: root.test-status != "" ? 116px : 0px;
+                            background: Theme.surface-muted;
+                            border-color: Theme.border;
+                            border-width: 1px;
+                            border-radius: 12px;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 5px;
+                                Text { text: root.test-status; font-weight: 700; color: Theme.text-primary; overflow: elide; }
+                                Text { visible: root.test-total != ""; text: Strings.traffic-total + ": " + root.test-total; color: Theme.text-secondary; overflow: elide; }
+                                Text { visible: root.test-used != ""; text: Strings.traffic-used + ": " + root.test-used; color: Theme.text-secondary; overflow: elide; }
+                                Text { visible: root.test-remaining != ""; text: Strings.traffic-remaining + ": " + root.test-remaining; color: Theme.text-secondary; overflow: elide; }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            height: 36px;
+                            alignment: end;
+                            spacing: 8px;
+                            Button {
+                                text: root.is-testing ? Strings.testing : Strings.test-connection;
+                                enabled: !root.is-testing && !root.is-saving;
+                                clicked => { root.test-requested(); }
+                            }
+                            Button {
+                                text: Strings.cancel;
+                                enabled: !root.is-testing && !root.is-saving;
+                                clicked => {
+                                    if (root.has-unsaved-changes) {
+                                        root.confirm-discard = true;
+                                    } else {
+                                        root.back-requested();
+                                    }
+                                }
+                            }
+                            Button {
+                                text: root.is-saving ? Strings.saving : Strings.save;
+                                enabled: !root.is-testing && !root.is-saving;
+                                clicked => { root.save-requested(); }
+                            }
+                        }
                     }
                 }
             }

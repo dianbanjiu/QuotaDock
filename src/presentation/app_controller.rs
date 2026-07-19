@@ -1218,6 +1218,12 @@ mod tests {
         assert!(account_item.contains("IconButton"));
         assert!(progress.contains("x: 0px"));
         assert!(progress.contains("root.usage-ratio > 1 ? 1"));
+        assert!(details.contains("delete-requested(string, string)"));
+        assert!(details.contains("TrafficHistoryPlaceholder"));
+        assert!(editor.contains("ComboBox"));
+        assert!(editor.contains("test-requested"));
+        assert!(editor.contains("save-requested"));
+        assert!(editor.contains("delete-requested(string, string)"));
         for scrollable_page in [overview, details, editor, settings] {
             assert!(scrollable_page.contains("ScrollView"));
         }

@@ -133,6 +133,11 @@ export component MainWindow inherits Window {
                 back-requested => { root.navigate-overview-requested(); }
                 refresh-requested(id) => { root.refresh-account-requested(id); }
                 edit-requested(id) => { root.edit-account-requested(id); }
+                delete-requested(id, name) => {
+                    root.delete-account-id = id;
+                    root.delete-account-name = name;
+                    root.delete-confirmation-visible = true;
+                }
             }
 
             AccountEditorPage {
@@ -160,6 +165,11 @@ export component MainWindow inherits Window {
                 back-requested => { root.navigate-overview-requested(); }
                 test-requested => { root.test-editor-connection-requested(); }
                 save-requested => { root.save-account-requested(); }
+                delete-requested(id, name) => {
+                    root.delete-account-id = id;
+                    root.delete-account-name = name;
+                    root.delete-confirmation-visible = true;
+                }
             }
 
             SettingsPage {

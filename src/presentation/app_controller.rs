@@ -3,6 +3,9 @@ use std::sync::{Arc, Mutex};
 use crate::app::MainWindow;
 use crate::domain::{AccountQueryState, TrafficUnit};
 use crate::presentation::ui_mapper::account_view_state;
+use crate::services::refresh_scheduler::{
+    RefreshExecutor, RefreshScheduler, RefreshSchedulerEvent, RefreshSchedulerOptions,
+};
 use crate::services::{AppState, ApplicationService, SettingsUpdate};
 
 #[derive(Clone)]
@@ -14,7 +17,7 @@ struct AppControllerInner {
     service: Arc<ApplicationService>,
     ui: slint::Weak<MainWindow>,
     state: Mutex<AppState>,
-    is_refreshing: Mutex<bool>,
+    scheduler: RefreshScheduler,
 }
 
 impl AppController {
@@ -23,14 +26,29 @@ impl AppController {
         ui: slint::Weak<MainWindow>,
     ) -> Result<Self, crate::services::ServiceError> {
         let state = service.app_state()?;
-        Ok(Self {
-            inner: Arc::new(AppControllerInner {
-                service,
-                ui,
+        let executor: Arc<dyn RefreshExecutor> = service.clone();
+        let ui_weak = ui.clone();
+        let service_for_inner = service.clone();
+        let inner = Arc::new_cyclic(|weak: &std::sync::Weak<AppControllerInner>| {
+            let weak_for_events = weak.clone();
+            let events = Arc::new(move |event| {
+                if let Some(inner) = weak_for_events.upgrade() {
+                    handle_scheduler_event(&inner, event);
+                }
+            });
+            AppControllerInner {
+                service: service_for_inner,
+                ui: ui_weak,
                 state: Mutex::new(state),
-                is_refreshing: Mutex::new(false),
-            }),
-        })
+                scheduler: RefreshScheduler::start(
+                    executor,
+                    events,
+                    RefreshSchedulerOptions::default(),
+                ),
+            }
+        });
+
+        Ok(Self { inner })
     }
 
     pub fn initialize_ui(&self) {
@@ -38,38 +56,33 @@ impl AppController {
     }
 
     pub fn refresh_now(&self) {
-        if !self.start_refresh() {
-            return;
+        let account_id = self
+            .inner
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.selected_account.as_ref().map(|account| account.id));
+
+        match account_id {
+            Some(account_id) => self.inner.scheduler.refresh_now(account_id),
+            None => self.set_status_message("Save an account before refreshing".to_string()),
         }
+    }
 
-        self.replace_account_state(AccountQueryState::Loading, "Refreshing...".to_string());
-        let controller = self.clone();
-        spawn_background(move || {
-            let service = controller.inner.service.clone();
-            let result = run_current_thread(async move { service.refresh_primary_account().await });
+    pub fn shutdown(&self) {
+        self.inner.scheduler.shutdown();
+    }
 
-            match result {
-                Ok(Ok(query_state)) => {
-                    controller.finish_refresh(query_state, "Refresh finished".to_string());
-                }
-                Ok(Err(error)) => {
-                    controller.finish_refresh(
-                        AccountQueryState::Failed {
-                            error: error.to_string(),
-                        },
-                        "Refresh failed".to_string(),
-                    );
-                }
-                Err(error) => {
-                    controller.finish_refresh(
-                        AccountQueryState::Failed {
-                            error: error.clone(),
-                        },
-                        error,
-                    );
-                }
-            }
-        });
+    pub fn pause_refresh(&self) {
+        self.inner.scheduler.pause();
+    }
+
+    pub fn resume_refresh(&self) {
+        self.inner.scheduler.resume();
+    }
+
+    pub fn refresh_all(&self) {
+        self.inner.scheduler.refresh_all();
     }
 
     pub fn save_settings_from_ui(&self) {
@@ -104,6 +117,7 @@ impl AppController {
             Ok(mut state) => {
                 state.status_message = "Settings saved".to_string();
                 self.replace_state(state);
+                self.inner.scheduler.reload_settings();
             }
             Err(error) => {
                 self.set_status_message(format!("Settings save failed: {error}"));
@@ -122,22 +136,7 @@ impl AppController {
         }
 
         self.set_status_message("Testing connection...".to_string());
-        let controller = self.clone();
-        spawn_background(move || {
-            let service = controller.inner.service.clone();
-            let result =
-                run_current_thread(async move { service.test_connection(query_url).await });
-
-            match result {
-                Ok(Ok(())) => {
-                    controller.set_status_message("Connection test succeeded".to_string())
-                }
-                Ok(Err(error)) => {
-                    controller.set_status_message(format!("Connection test failed: {error}"));
-                }
-                Err(error) => controller.set_status_message(error),
-            }
-        });
+        self.inner.scheduler.test_connection(query_url);
     }
 
     pub fn toggle_query_url_revealed(&self) {
@@ -151,66 +150,110 @@ impl AppController {
         let Ok(state) = self.inner.state.lock().map(|state| state.clone()) else {
             return;
         };
-        self.invoke_state_sync(state);
-    }
-
-    fn replace_account_state(&self, query_state: AccountQueryState, status_message: String) {
-        let Ok(mut state) = self.inner.state.lock() else {
-            return;
-        };
-        state.account = query_state;
-        state.status_message = status_message;
-        self.invoke_state_sync(state.clone());
+        invoke_state_sync(&self.inner, state);
     }
 
     fn replace_state(&self, state: AppState) {
-        if let Ok(mut current) = self.inner.state.lock() {
-            *current = state.clone();
-        }
-        self.invoke_state_sync(state);
+        replace_state_inner(&self.inner, state);
     }
 
     fn set_status_message(&self, status_message: String) {
-        let Ok(mut state) = self.inner.state.lock() else {
-            return;
-        };
-        state.status_message = status_message;
-        self.invoke_state_sync(state.clone());
+        set_status_message_inner(&self.inner, status_message);
     }
+}
 
-    fn finish_refresh(&self, query_state: AccountQueryState, status_message: String) {
-        if let Ok(mut refreshing) = self.inner.is_refreshing.lock() {
-            *refreshing = false;
-        }
-        self.replace_account_state(query_state, status_message);
-    }
-
-    fn start_refresh(&self) -> bool {
-        let Ok(mut refreshing) = self.inner.is_refreshing.lock() else {
-            return false;
-        };
-        if *refreshing {
-            return false;
-        }
-        *refreshing = true;
-        true
-    }
-
-    fn invoke_state_sync(&self, state: AppState) {
-        let ui = self.inner.ui.clone();
-        let fallback_state = state.clone();
-        let result = slint::invoke_from_event_loop(move || {
-            let Some(window) = ui.upgrade() else {
-                return;
-            };
-            apply_state_to_window(&window, &state);
-        });
-
-        if result.is_err() {
-            if let Some(window) = self.inner.ui.upgrade() {
-                apply_state_to_window(&window, &fallback_state);
+fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedulerEvent) {
+    match event {
+        RefreshSchedulerEvent::RefreshStarted(account_id) => {
+            if selected_account_matches(inner, account_id) {
+                replace_account_state_inner(
+                    inner,
+                    AccountQueryState::Loading,
+                    "Refreshing...".to_string(),
+                );
             }
         }
+        RefreshSchedulerEvent::RefreshFinished {
+            account_id,
+            query_state,
+        } => {
+            if selected_account_matches(inner, account_id) {
+                replace_account_state_inner(inner, query_state, "Refresh finished".to_string());
+            }
+        }
+        RefreshSchedulerEvent::SettingsReloaded => {
+            set_status_message_inner(inner, "Refresh schedule updated".to_string());
+        }
+        RefreshSchedulerEvent::Paused => {
+            set_status_message_inner(inner, "Automatic refresh paused".to_string());
+        }
+        RefreshSchedulerEvent::Resumed => {
+            set_status_message_inner(inner, "Automatic refresh resumed".to_string());
+        }
+        RefreshSchedulerEvent::ConnectionTestFinished(Ok(())) => {
+            set_status_message_inner(inner, "Connection test succeeded".to_string());
+        }
+        RefreshSchedulerEvent::ConnectionTestFinished(Err(error)) => {
+            set_status_message_inner(inner, format!("Connection test failed: {error}"));
+        }
+        RefreshSchedulerEvent::Stopped => {}
+        RefreshSchedulerEvent::Error(error) => {
+            set_status_message_inner(inner, error);
+        }
+    }
+}
+
+fn selected_account_matches(inner: &AppControllerInner, account_id: uuid::Uuid) -> bool {
+    inner
+        .state
+        .lock()
+        .ok()
+        .and_then(|state| state.selected_account.as_ref().map(|account| account.id))
+        == Some(account_id)
+}
+
+fn replace_account_state_inner(
+    inner: &AppControllerInner,
+    query_state: AccountQueryState,
+    status_message: String,
+) {
+    let Ok(mut state) = inner.state.lock() else {
+        return;
+    };
+    state.account = query_state;
+    state.status_message = status_message;
+    invoke_state_sync(inner, state.clone());
+}
+
+fn replace_state_inner(inner: &AppControllerInner, state: AppState) {
+    if let Ok(mut current) = inner.state.lock() {
+        *current = state.clone();
+    }
+    invoke_state_sync(inner, state);
+}
+
+fn set_status_message_inner(inner: &AppControllerInner, status_message: String) {
+    let Ok(mut state) = inner.state.lock() else {
+        return;
+    };
+    state.status_message = status_message;
+    invoke_state_sync(inner, state.clone());
+}
+
+fn invoke_state_sync(inner: &AppControllerInner, state: AppState) {
+    let ui = inner.ui.clone();
+    let fallback_state = state.clone();
+    let result = slint::invoke_from_event_loop(move || {
+        let Some(window) = ui.upgrade() else {
+            return;
+        };
+        apply_state_to_window(&window, &state);
+    });
+
+    if result.is_err()
+        && let Some(window) = inner.ui.upgrade()
+    {
+        apply_state_to_window(&window, &fallback_state);
     }
 }
 
@@ -297,21 +340,4 @@ fn parse_u32(value: &str, fallback: u32) -> u32 {
 
 fn parse_u8(value: &str, fallback: u8) -> u8 {
     value.trim().parse().unwrap_or(fallback)
-}
-
-fn spawn_background(work: impl FnOnce() + Send + 'static) {
-    let _ = std::thread::Builder::new()
-        .name("quota-dock-ui-worker".to_string())
-        .spawn(work);
-}
-
-fn run_current_thread<F, T>(future: F) -> Result<T, String>
-where
-    F: std::future::Future<Output = T>,
-{
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| format!("Background runtime failed: {error}"))?;
-    Ok(runtime.block_on(future))
 }

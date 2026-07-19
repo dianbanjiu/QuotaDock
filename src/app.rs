@@ -37,13 +37,14 @@ pub fn run() -> Result<(), AppError> {
     let controller = create_controller(&window)?;
 
     configure_window(&window, &controller);
-    configure_tray(&window, &tray);
+    configure_tray(&window, &tray, &controller);
     controller.initialize_ui();
 
     tray.show()?;
     info!("tray icon created; entering Slint event loop");
     slint::run_event_loop()?;
 
+    controller.shutdown();
     info!("application event loop exited");
     Ok(())
 }
@@ -90,7 +91,7 @@ fn configure_window(window: &MainWindow, controller: &AppController) {
     });
 }
 
-fn configure_tray(window: &MainWindow, tray: &AppTray) {
+fn configure_tray(window: &MainWindow, tray: &AppTray, controller: &AppController) {
     let window_weak = window.as_weak();
     tray.on_open_requested(move || {
         show_window(&window_weak);
@@ -101,8 +102,10 @@ fn configure_tray(window: &MainWindow, tray: &AppTray) {
         hide_window(&window_weak);
     });
 
-    tray.on_quit_requested(|| {
+    let controller_clone = controller.clone();
+    tray.on_quit_requested(move || {
         info!("quit requested from tray menu");
+        controller_clone.shutdown();
         if let Err(error) = slint::quit_event_loop() {
             error!(?error, "failed to request Slint event loop shutdown");
         }

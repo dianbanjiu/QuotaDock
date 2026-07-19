@@ -1,5 +1,24 @@
 import { Button, CheckBox, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
 
+component InfoColumn inherits VerticalBox {
+    in property <string> label;
+    in property <string> value;
+    spacing: 4px;
+
+    Text {
+        text: root.label;
+        font-size: 12px;
+        color: #52616b;
+    }
+
+    Text {
+        text: root.value;
+        font-size: 16px;
+        font-weight: 700;
+        color: #182026;
+    }
+}
+
 export component MainWindow inherits Window {
     title: "QuotaDock";
     preferred-width: 760px;
@@ -392,25 +411,6 @@ export component MainWindow inherits Window {
                 }
             }
         }
-    }
-}
-
-component InfoColumn inherits VerticalBox {
-    in property <string> label;
-    in property <string> value;
-    spacing: 4px;
-
-    Text {
-        text: root.label;
-        font-size: 12px;
-        color: #52616b;
-    }
-
-    Text {
-        text: root.value;
-        font-size: 16px;
-        font-weight: 700;
-        color: #182026;
     }
 }
 

@@ -132,3 +132,113 @@ fn as_cache_snapshot(mut snapshot: TrafficSnapshot) -> TrafficSnapshot {
     snapshot.source = SnapshotSource::Cache;
     snapshot
 }
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use secrecy::SecretString;
+    use tempfile::TempDir;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::domain::{SnapshotSource, SubscriptionProvider};
+    use crate::infrastructure::cache_store::AppCache;
+    use crate::infrastructure::credential_store::{
+        CredentialStore, MemoryCredentialStore, credential_key_for_account,
+    };
+
+    struct StubProvider {
+        snapshot: TrafficSnapshot,
+    }
+
+    #[async_trait]
+    impl SubscriptionProvider for StubProvider {
+        fn kind(&self) -> ProviderKind {
+            ProviderKind::JustMySocks
+        }
+
+        async fn validate(&self, _credential: &ProviderCredential) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        async fn fetch_traffic(
+            &self,
+            _account: &SubscriptionAccount,
+            _credential: &ProviderCredential,
+        ) -> Result<TrafficSnapshot, ProviderError> {
+            Ok(self.snapshot.clone())
+        }
+    }
+
+    #[tokio::test]
+    async fn successful_refresh_clears_consecutive_failures() {
+        let temp = TempDir::new().expect("temp dir");
+        let cache_path = temp.path().join("cache.json");
+        let account_id = Uuid::new_v4();
+        let snapshot = snapshot(account_id);
+        let mut cache = AppCache::default();
+        cache.accounts.insert(
+            account_id,
+            AccountCacheEntry {
+                snapshot: Some(snapshot.clone()),
+                consecutive_failures: 3,
+                last_alert_level: TrafficAlertLevel::Low,
+            },
+        );
+        CacheStore::new(cache_path.clone())
+            .save(&cache)
+            .expect("save cache");
+
+        let credentials = Arc::new(MemoryCredentialStore::default());
+        let account = account(account_id);
+        credentials
+            .save_query_url(
+                &account.credential_key,
+                &SecretString::from("https://example.test/traffic"),
+            )
+            .expect("save credential");
+        let mut registry = ProviderRegistry::new();
+        registry.register(Arc::new(StubProvider { snapshot }));
+        let service =
+            TrafficService::new(registry, CacheStore::new(cache_path.clone()), credentials);
+
+        service
+            .refresh_account(&account)
+            .await
+            .expect("refresh account");
+
+        let loaded = CacheStore::new(cache_path)
+            .load()
+            .expect("load refreshed cache");
+        let entry = loaded.accounts.get(&account_id).expect("cache entry");
+        assert_eq!(entry.consecutive_failures, 0);
+        assert_eq!(entry.last_alert_level, TrafficAlertLevel::Low);
+    }
+
+    fn account(id: Uuid) -> SubscriptionAccount {
+        SubscriptionAccount {
+            id,
+            name: "Test".to_string(),
+            provider: ProviderKind::JustMySocks,
+            enabled: true,
+            credential_key: credential_key_for_account(id),
+            refresh_interval_minutes: None,
+        }
+    }
+
+    fn snapshot(account_id: Uuid) -> TrafficSnapshot {
+        TrafficSnapshot {
+            account_id,
+            provider: ProviderKind::JustMySocks,
+            total_bytes: 1000,
+            used_bytes: 400,
+            remaining_bytes: 600,
+            usage_ratio: 0.4,
+            remaining_ratio: 0.6,
+            reset_day_of_month: Some(6),
+            estimated_next_reset_at: None,
+            fetched_at: chrono::Utc::now(),
+            source: SnapshotSource::Network,
+        }
+    }
+}

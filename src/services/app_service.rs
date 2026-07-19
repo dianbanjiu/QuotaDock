@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 use thiserror::Error;
 use uuid::Uuid;
@@ -18,6 +19,7 @@ use crate::infrastructure::http_client::build_http_client;
 use crate::infrastructure::paths::{AppPaths, PathError};
 use crate::providers::just_my_socks::JustMySocksProvider;
 use crate::providers::registry::ProviderRegistry;
+use crate::services::refresh_scheduler::{RefreshExecutor, RefreshScheduleConfig};
 use crate::services::state::{AppState, SettingsViewState};
 use crate::services::traffic_service::{TrafficService, TrafficServiceError};
 
@@ -134,9 +136,29 @@ impl ApplicationService {
     }
 
     pub async fn refresh_primary_account(&self) -> Result<AccountQueryState, ServiceError> {
-        let (account, traffic) = {
+        let account_id = {
             let inner = self.lock_inner()?;
             let Some(account) = inner.config.accounts.first().cloned() else {
+                return Ok(AccountQueryState::NeverFetched);
+            };
+            account.id
+        };
+        self.refresh_account_state(account_id).await
+    }
+
+    pub async fn refresh_account_state(
+        &self,
+        account_id: Uuid,
+    ) -> Result<AccountQueryState, ServiceError> {
+        let (account, traffic) = {
+            let inner = self.lock_inner()?;
+            let Some(account) = inner
+                .config
+                .accounts
+                .iter()
+                .find(|account| account.id == account_id)
+                .cloned()
+            else {
                 return Ok(AccountQueryState::NeverFetched);
             };
             (account, inner.traffic.clone())
@@ -157,6 +179,23 @@ impl ApplicationService {
                 }
             }
         }
+    }
+
+    pub fn schedule_config(&self) -> Result<RefreshScheduleConfig, ServiceError> {
+        let inner = self.lock_inner()?;
+        Ok(RefreshScheduleConfig {
+            accounts: inner
+                .config
+                .accounts
+                .iter()
+                .filter(|account| account.enabled)
+                .cloned()
+                .collect(),
+            auto_refresh_enabled: inner.config.general.auto_refresh_enabled,
+            refresh_interval: Duration::from_secs(
+                u64::from(inner.config.general.refresh_interval_minutes.max(1)) * 60,
+            ),
+        })
     }
 
     pub async fn test_connection(&self, query_url: String) -> Result<(), ServiceError> {
@@ -221,6 +260,21 @@ impl ApplicationService {
                 "application service lock poisoned".to_string(),
             ))
         })
+    }
+}
+
+#[async_trait]
+impl RefreshExecutor for ApplicationService {
+    fn refresh_schedule_config(&self) -> Result<RefreshScheduleConfig, ServiceError> {
+        self.schedule_config()
+    }
+
+    async fn refresh_account(&self, account_id: Uuid) -> Result<AccountQueryState, ServiceError> {
+        self.refresh_account_state(account_id).await
+    }
+
+    async fn test_connection(&self, query_url: String) -> Result<(), ServiceError> {
+        ApplicationService::test_connection(self, query_url).await
     }
 }
 

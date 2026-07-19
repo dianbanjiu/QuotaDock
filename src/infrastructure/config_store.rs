@@ -53,7 +53,7 @@ pub enum ConfigError {
     Migration(String),
 }
 
-pub trait ConfigMigration {
+pub trait ConfigMigration: Send + Sync {
     #[allow(clippy::wrong_self_convention)]
     fn from_version(&self) -> u32;
     fn to_version(&self) -> u32;
@@ -62,7 +62,7 @@ pub trait ConfigMigration {
 
 #[derive(Default)]
 pub struct ConfigMigrator {
-    migrations: Vec<Box<dyn ConfigMigration>>,
+    migrations: Vec<Box<dyn ConfigMigration + Send + Sync>>,
 }
 
 impl ConfigMigrator {
@@ -70,7 +70,7 @@ impl ConfigMigrator {
         Self::default()
     }
 
-    pub fn with_migration(mut self, migration: Box<dyn ConfigMigration>) -> Self {
+    pub fn with_migration(mut self, migration: Box<dyn ConfigMigration + Send + Sync>) -> Self {
         self.migrations.push(migration);
         self
     }

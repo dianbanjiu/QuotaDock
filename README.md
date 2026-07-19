@@ -28,8 +28,10 @@ The current implementation provides:
 - Overview screen fields for account, provider, traffic totals, ratios, reset estimate, last success time, query state, and manual refresh.
 - Settings screen for account metadata, Just My Socks query URL entry, connection testing, refresh/display/startup/window/notification preferences, and URL show/hide behavior.
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
+- Single-threaded Tokio refresh scheduler with command-driven manual refresh, automatic refresh, pause/resume, settings reload, and shutdown.
+- Refresh deduplication per account, with cached snapshots preserved after failed refreshes.
 
-Automatic refresh scheduling, alerts, and Windows startup integration are intentionally left for later phases.
+Alerts and Windows startup integration are intentionally left for later phases.
 
 ## Build
 

@@ -384,6 +384,7 @@ impl ApplicationService {
             settings: self.settings_view_state(config),
             status_message: String::new(),
             auto_refresh_paused: false,
+            is_refreshing: false,
         })
     }
 

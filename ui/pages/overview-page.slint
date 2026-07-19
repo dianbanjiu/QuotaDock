@@ -1,0 +1,58 @@
+import { ScrollView, VerticalBox } from "std-widgets.slint";
+import { AccountCard, AccountCardData } from "../components/account-card.slint";
+import { EmptyState } from "../components/empty-state.slint";
+import { PageHeader } from "../components/page-header.slint";
+
+export component OverviewPage inherits Rectangle {
+    in property <[AccountCardData]> accounts;
+    in property <string> status-message;
+    callback add-account-requested();
+    callback refresh-account-requested(string);
+
+    background: #00000000;
+
+    VerticalBox {
+        spacing: 16px;
+
+        PageHeader {
+            title: "Overview";
+            subtitle: "Monitor your subscription traffic quotas";
+            action-text: "+ Add Account";
+            action-requested => { root.add-account-requested(); }
+        }
+
+        EmptyState {
+            visible: root.accounts.length == 0;
+            vertical-stretch: 1;
+            add-account-requested => { root.add-account-requested(); }
+        }
+
+        account-scroll := ScrollView {
+            visible: root.accounts.length > 0;
+            vertical-stretch: 1;
+            viewport-width: self.width;
+            viewport-height: max(self.visible-height, account-list.preferred-height);
+
+            account-list := VerticalBox {
+                width: account-scroll.visible-width - 14px;
+                height: account-scroll.viewport-height;
+                spacing: 14px;
+                padding-bottom: 12px;
+
+                for account[index] in root.accounts: AccountCard {
+                    data: account;
+                    refresh-requested(id) => { root.refresh-account-requested(id); }
+                }
+            }
+        }
+
+        Text {
+            visible: root.status-message != "";
+            text: root.status-message;
+            height: 20px;
+            font-size: 12px;
+            color: #596873;
+            overflow: elide;
+        }
+    }
+}

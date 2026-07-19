@@ -1,0 +1,27 @@
+import { Theme } from "../theme/tokens.slint";
+
+export component StatusBadge inherits Rectangle {
+    in property <string> status-text;
+    in property <int> status-kind;
+
+    height: 24px;
+    min-width: 82px;
+    border-radius: 12px;
+    background: root.status-kind == 0 ? Theme.normal-accent
+        : root.status-kind == 1 ? Theme.warning-accent
+        : root.status-kind == 2 || root.status-kind == 3 ? Theme.critical-accent
+        : root.status-kind == 5 ? Theme.stale-accent
+        : root.status-kind == 6 ? Theme.error-accent
+        : Theme.text-secondary;
+
+    Text {
+        text: root.status-text;
+        color: #ffffff;
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        x: 8px;
+        width: parent.width - 16px;
+    }
+}

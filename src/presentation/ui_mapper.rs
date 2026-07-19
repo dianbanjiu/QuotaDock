@@ -4,50 +4,65 @@ use crate::domain::{
     AccountQueryState, GeneralSettings, NotificationSettings, ProviderKind, SubscriptionAccount,
     TrafficAlertLevel, TrafficSnapshot, TrafficUnit,
 };
-use crate::presentation::state::{AccountViewState, TrayIconStatus, TrayViewState};
+use crate::presentation::state::{
+    AccountCardViewModel, AccountStatusKind, TrayIconStatus, TrayViewState,
+};
 use crate::services::alert_service::alert_level_for;
 
-pub fn account_view_state(
-    account: Option<&SubscriptionAccount>,
+pub fn account_card_view_model(
+    account: &SubscriptionAccount,
     query_state: &AccountQueryState,
     unit: TrafficUnit,
-) -> AccountViewState {
-    let account_name = account
-        .map(|account| account.name.clone())
-        .unwrap_or_else(|| "No account configured".to_string());
-    let provider_name = account
-        .map(|account| provider_name(account.provider).to_string())
-        .unwrap_or_else(|| "Just My Socks".to_string());
+    is_refreshing: bool,
+) -> AccountCardViewModel {
+    let account_name = account.name.clone();
+    let provider_name = provider_name(account.provider).to_string();
 
     match query_state {
-        AccountQueryState::NeverFetched => {
-            empty_state(account_name, provider_name, "Never fetched", false)
-        }
-        AccountQueryState::Loading => empty_state(account_name, provider_name, "Loading", true),
+        AccountQueryState::NeverFetched => empty_card(
+            account,
+            account_name,
+            provider_name,
+            "Never fetched",
+            AccountStatusKind::Unknown,
+            is_refreshing,
+        ),
+        AccountQueryState::Loading => empty_card(
+            account,
+            account_name,
+            provider_name,
+            "Loading",
+            AccountStatusKind::Loading,
+            true,
+        ),
         AccountQueryState::Available(snapshot) => snapshot_state(
+            account,
             account_name,
             provider_name,
             snapshot,
             unit,
-            "Available".to_string(),
-            false,
+            None,
+            is_refreshing,
         ),
         AccountQueryState::Stale {
             snapshot,
             last_error,
         } => snapshot_state(
+            account,
             account_name,
             provider_name,
             snapshot,
             unit,
-            format!("Stale: {last_error}"),
-            false,
+            Some(last_error),
+            is_refreshing,
         ),
-        AccountQueryState::Failed { error } => empty_state(
+        AccountQueryState::Failed { error } => empty_card(
+            account,
             account_name,
             provider_name,
             &format!("Failed: {error}"),
-            false,
+            AccountStatusKind::Failed,
+            is_refreshing,
         ),
     }
 }
@@ -143,53 +158,108 @@ pub fn tray_view_state(
 }
 
 fn snapshot_state(
+    account: &SubscriptionAccount,
     account_name: String,
     provider_name: String,
     snapshot: &TrafficSnapshot,
     unit: TrafficUnit,
-    query_status: String,
+    stale_error: Option<&String>,
     is_refreshing: bool,
-) -> AccountViewState {
-    AccountViewState {
-        account_name,
+) -> AccountCardViewModel {
+    let has_valid_usage = snapshot.total_bytes > 0;
+    let raw_usage_ratio = if has_valid_usage {
+        snapshot.used_bytes as f64 / snapshot.total_bytes as f64
+    } else {
+        0.0
+    };
+    let usage_ratio = raw_usage_ratio.clamp(0.0, 1.0) as f32;
+    let is_over_quota = has_valid_usage && snapshot.used_bytes > snapshot.total_bytes;
+    let status_kind = if stale_error.is_some() {
+        AccountStatusKind::Stale
+    } else {
+        traffic_status(snapshot, has_valid_usage)
+    };
+    let status_text = match stale_error {
+        Some(error) => format!("Stale: {error}"),
+        None if is_over_quota => "Over quota".to_string(),
+        None => "Available".to_string(),
+    };
+
+    AccountCardViewModel {
+        id: account.id.to_string(),
+        name: account_name,
         provider_name,
-        total_traffic: format_bytes(snapshot.total_bytes, unit),
-        used_traffic: format_bytes(snapshot.used_bytes, unit),
-        remaining_traffic: format_bytes(snapshot.remaining_bytes, unit),
-        usage_ratio: format_ratio(snapshot.usage_ratio),
-        remaining_ratio: format_ratio(snapshot.remaining_ratio),
-        estimated_reset_date: snapshot
+        status_text,
+        status_kind,
+        total_text: format_bytes(snapshot.total_bytes, unit),
+        used_text: format_bytes(snapshot.used_bytes, unit),
+        remaining_text: format_bytes(snapshot.remaining_bytes, unit),
+        usage_percent_text: if has_valid_usage {
+            format_ratio(raw_usage_ratio)
+        } else {
+            "Unknown".to_string()
+        },
+        remaining_percent_text: if has_valid_usage {
+            format_ratio(snapshot.remaining_bytes as f64 / snapshot.total_bytes as f64)
+        } else {
+            "Unknown".to_string()
+        },
+        usage_ratio,
+        estimated_reset_text: snapshot
             .estimated_next_reset_at
             .map(format_local_datetime)
             .unwrap_or_else(|| "Unknown".to_string()),
-        last_success_update: format_utc_datetime(snapshot.fetched_at),
-        query_status,
+        last_updated_text: format_utc_datetime(snapshot.fetched_at),
         is_refreshing,
         has_snapshot: true,
-        usage_ratio_value: snapshot.usage_ratio.clamp(0.0, 1.0) as f32,
+        has_valid_usage,
+        is_over_quota,
     }
 }
 
-fn empty_state(
+fn empty_card(
+    account: &SubscriptionAccount,
     account_name: String,
     provider_name: String,
-    query_status: &str,
+    status_text: &str,
+    status_kind: AccountStatusKind,
     is_refreshing: bool,
-) -> AccountViewState {
-    AccountViewState {
-        account_name,
+) -> AccountCardViewModel {
+    AccountCardViewModel {
+        id: account.id.to_string(),
+        name: account_name,
         provider_name,
-        total_traffic: "-".to_string(),
-        used_traffic: "-".to_string(),
-        remaining_traffic: "-".to_string(),
-        usage_ratio: "-".to_string(),
-        remaining_ratio: "-".to_string(),
-        estimated_reset_date: "-".to_string(),
-        last_success_update: "-".to_string(),
-        query_status: query_status.to_string(),
+        status_text: status_text.to_string(),
+        status_kind,
+        remaining_text: "-".to_string(),
+        total_text: "-".to_string(),
+        used_text: "-".to_string(),
+        usage_percent_text: "Unknown".to_string(),
+        remaining_percent_text: "Unknown".to_string(),
+        usage_ratio: 0.0,
+        estimated_reset_text: "-".to_string(),
+        last_updated_text: "-".to_string(),
         is_refreshing,
         has_snapshot: false,
-        usage_ratio_value: 0.0,
+        has_valid_usage: false,
+        is_over_quota: false,
+    }
+}
+
+fn traffic_status(snapshot: &TrafficSnapshot, has_valid_usage: bool) -> AccountStatusKind {
+    if !has_valid_usage {
+        return AccountStatusKind::Unknown;
+    }
+
+    let remaining_ratio = snapshot.remaining_bytes as f64 / snapshot.total_bytes as f64;
+    if snapshot.remaining_bytes == 0 {
+        AccountStatusKind::Exhausted
+    } else if remaining_ratio <= 0.10 {
+        AccountStatusKind::Critical
+    } else if remaining_ratio <= 0.20 {
+        AccountStatusKind::Low
+    } else {
+        AccountStatusKind::Normal
     }
 }
 
@@ -259,63 +329,157 @@ mod tests {
 
     #[test]
     fn maps_empty_state_without_zeroing_as_real_data() {
-        let view = account_view_state(None, &AccountQueryState::NeverFetched, TrafficUnit::Decimal);
+        let account = account();
+        let view = account_card_view_model(
+            &account,
+            &AccountQueryState::NeverFetched,
+            TrafficUnit::Decimal,
+            false,
+        );
 
-        assert_eq!(view.query_status, "Never fetched");
-        assert_eq!(view.total_traffic, "-");
+        assert_eq!(view.status_text, "Never fetched");
+        assert_eq!(view.total_text, "-");
+        assert_eq!(view.status_kind, AccountStatusKind::Unknown);
         assert!(!view.has_snapshot);
     }
 
     #[test]
     fn maps_cache_state_with_snapshot_values() {
         let account = account();
-        let view = account_view_state(
-            Some(&account),
+        let view = account_card_view_model(
+            &account,
             &AccountQueryState::Available(snapshot(account.id)),
             TrafficUnit::Decimal,
+            false,
         );
 
-        assert_eq!(view.account_name, "Primary");
+        assert_eq!(view.name, "Primary");
         assert_eq!(view.provider_name, "Just My Socks");
-        assert_eq!(view.total_traffic, "100.00 GB");
-        assert_eq!(view.used_traffic, "24.00 GB");
-        assert_eq!(view.remaining_traffic, "76.00 GB");
-        assert_eq!(view.usage_ratio, "24.00%");
+        assert_eq!(view.total_text, "100.00 GB");
+        assert_eq!(view.used_text, "24.00 GB");
+        assert_eq!(view.remaining_text, "76.00 GB");
+        assert_eq!(view.usage_percent_text, "24.00%");
+        assert_eq!(view.usage_ratio, 0.24);
+        assert_eq!(view.status_kind, AccountStatusKind::Normal);
         assert!(view.has_snapshot);
+        assert!(view.has_valid_usage);
     }
 
     #[test]
     fn maps_failed_state_without_snapshot() {
         let account = account();
-        let view = account_view_state(
-            Some(&account),
+        let view = account_card_view_model(
+            &account,
             &AccountQueryState::Failed {
                 error: "request timeout".to_string(),
             },
             TrafficUnit::Decimal,
+            false,
         );
 
-        assert_eq!(view.query_status, "Failed: request timeout");
-        assert_eq!(view.remaining_traffic, "-");
+        assert_eq!(view.status_text, "Failed: request timeout");
+        assert_eq!(view.remaining_text, "-");
+        assert_eq!(view.status_kind, AccountStatusKind::Failed);
         assert!(!view.has_snapshot);
     }
 
     #[test]
     fn maps_stale_state_with_cached_snapshot_instead_of_zeroes() {
         let account = account();
-        let view = account_view_state(
-            Some(&account),
+        let view = account_card_view_model(
+            &account,
             &AccountQueryState::Stale {
                 snapshot: snapshot(account.id),
                 last_error: "network failed".to_string(),
             },
             TrafficUnit::Decimal,
+            false,
         );
 
-        assert!(view.query_status.contains("Stale"));
-        assert_eq!(view.remaining_traffic, "76.00 GB");
-        assert_ne!(view.last_success_update, "-");
+        assert!(view.status_text.contains("Stale"));
+        assert_eq!(view.status_kind, AccountStatusKind::Stale);
+        assert_eq!(view.remaining_text, "76.00 GB");
+        assert_ne!(view.last_updated_text, "-");
         assert!(view.has_snapshot);
+    }
+
+    #[test]
+    fn maps_loading_and_explicit_refresh_state() {
+        let account = account();
+        let loading = account_card_view_model(
+            &account,
+            &AccountQueryState::Loading,
+            TrafficUnit::Decimal,
+            false,
+        );
+        let refreshing = account_card_view_model(
+            &account,
+            &AccountQueryState::Available(snapshot(account.id)),
+            TrafficUnit::Decimal,
+            true,
+        );
+
+        assert_eq!(loading.status_kind, AccountStatusKind::Loading);
+        assert!(loading.is_refreshing);
+        assert!(refreshing.is_refreshing);
+        assert!(refreshing.has_snapshot);
+    }
+
+    #[test]
+    fn clamps_progress_ratio_and_marks_over_quota() {
+        let account = account();
+        let snapshot = snapshot_with_values(account.id, 100_000_000_000, 125_000_000_000, 0);
+        let view = account_card_view_model(
+            &account,
+            &AccountQueryState::Available(snapshot),
+            TrafficUnit::Decimal,
+            false,
+        );
+
+        assert_eq!(view.usage_ratio, 1.0);
+        assert_eq!(view.usage_percent_text, "125.00%");
+        assert_eq!(view.status_text, "Over quota");
+        assert_eq!(view.status_kind, AccountStatusKind::Exhausted);
+        assert!(view.is_over_quota);
+    }
+
+    #[test]
+    fn treats_zero_total_as_unknown_usage() {
+        let account = account();
+        let snapshot = snapshot_with_values(account.id, 0, 10, 0);
+        let view = account_card_view_model(
+            &account,
+            &AccountQueryState::Available(snapshot),
+            TrafficUnit::Decimal,
+            false,
+        );
+
+        assert_eq!(view.usage_ratio, 0.0);
+        assert_eq!(view.usage_percent_text, "Unknown");
+        assert_eq!(view.status_kind, AccountStatusKind::Unknown);
+        assert!(!view.has_valid_usage);
+    }
+
+    #[test]
+    fn maps_progress_boundaries_for_left_aligned_fill() {
+        let account = account();
+        for (used, expected) in [
+            (0, 0.0_f32),
+            (25_520_000_000, 0.2552_f32),
+            (100_000_000_000, 1.0_f32),
+            (120_000_000_000, 1.0_f32),
+        ] {
+            let remaining = 100_000_000_000_u64.saturating_sub(used);
+            let snapshot = snapshot_with_values(account.id, 100_000_000_000, used, remaining);
+            let view = account_card_view_model(
+                &account,
+                &AccountQueryState::Available(snapshot),
+                TrafficUnit::Decimal,
+                false,
+            );
+
+            assert!((view.usage_ratio - expected).abs() < f32::EPSILON);
+        }
     }
 
     #[test]
@@ -400,16 +564,49 @@ mod tests {
         let total_bytes = 100_000_000_000;
         let remaining_bytes = total_bytes * u64::from(remaining_percent) / 100;
         let used_bytes = total_bytes.saturating_sub(remaining_bytes);
+        snapshot_with_values_and_reset(
+            account_id,
+            total_bytes,
+            used_bytes,
+            remaining_bytes,
+            reset_at,
+        )
+    }
+
+    fn snapshot_with_values(
+        account_id: Uuid,
+        total_bytes: u64,
+        used_bytes: u64,
+        remaining_bytes: u64,
+    ) -> TrafficSnapshot {
+        snapshot_with_values_and_reset(account_id, total_bytes, used_bytes, remaining_bytes, None)
+    }
+
+    fn snapshot_with_values_and_reset(
+        account_id: Uuid,
+        total_bytes: u64,
+        used_bytes: u64,
+        remaining_bytes: u64,
+        estimated_next_reset_at: Option<chrono::DateTime<Local>>,
+    ) -> TrafficSnapshot {
         TrafficSnapshot {
             account_id,
             provider: ProviderKind::JustMySocks,
             total_bytes,
             used_bytes,
             remaining_bytes,
-            usage_ratio: used_bytes as f64 / total_bytes as f64,
-            remaining_ratio: remaining_bytes as f64 / total_bytes as f64,
+            usage_ratio: if total_bytes == 0 {
+                f64::NAN
+            } else {
+                used_bytes as f64 / total_bytes as f64
+            },
+            remaining_ratio: if total_bytes == 0 {
+                f64::NAN
+            } else {
+                remaining_bytes as f64 / total_bytes as f64
+            },
             reset_day_of_month: Some(6),
-            estimated_next_reset_at: reset_at,
+            estimated_next_reset_at,
             fetched_at: Utc
                 .with_ymd_and_hms(2026, 7, 19, 8, 30, 0)
                 .single()

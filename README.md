@@ -24,9 +24,10 @@ The current implementation provides:
 - Atomic config/cache writes with temporary files and `.bak` backups.
 - Configuration defaults, versioning, and migration framework.
 - Windows Credential Manager backed query URL storage behind a `CredentialStore` abstraction.
-- Presentation-layer application state and ViewModel mapping for overview and settings screens.
+- Presentation-layer account-card ViewModels and settings state mapping, keeping domain types out of Slint.
 - Centralized traffic byte and ratio formatting for decimal GB and binary GiB display.
-- Overview screen fields for account, provider, traffic totals, ratios, reset estimate, last success time, query state, and manual refresh.
+- Compact left navigation and a componentized Overview page with an empty state, top-level Add Account entry, account cards, per-account refresh state, and status badges.
+- Left-aligned traffic progress with bounded ratios, explicit used/remaining text, and distinct unknown and over-quota states.
 - Settings screen for account metadata, Just My Socks query URL entry, connection testing, refresh/display/startup/window/notification preferences, and URL show/hide behavior.
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
 - Single-threaded Tokio refresh scheduler with command-driven manual refresh, automatic refresh, pause/resume, settings reload, and shutdown.

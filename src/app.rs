@@ -108,14 +108,14 @@ fn configure_window(window: &MainWindow, controller: &AppController) {
         slint::CloseRequestResponse::HideWindow
     });
 
-    let window_weak = window.as_weak();
-    window.on_hide_requested(move || {
-        hide_window(&window_weak);
+    let controller_clone = controller.clone();
+    window.on_refresh_account_requested(move |account_id| {
+        controller_clone.refresh_account(&account_id);
     });
 
     let controller_clone = controller.clone();
-    window.on_refresh_requested(move || {
-        controller_clone.refresh_now();
+    window.on_add_account_requested(move || {
+        controller_clone.show_add_account_entry();
     });
 
     let controller_clone = controller.clone();

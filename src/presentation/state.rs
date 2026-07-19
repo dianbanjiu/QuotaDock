@@ -1,18 +1,35 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountStatusKind {
+    Normal,
+    Low,
+    Critical,
+    Exhausted,
+    Loading,
+    Stale,
+    Failed,
+    Unknown,
+}
+
+/// Presentation-only data consumed by an account card.
 #[derive(Debug, Clone, PartialEq)]
-pub struct AccountViewState {
-    pub account_name: String,
+pub struct AccountCardViewModel {
+    pub id: String,
+    pub name: String,
     pub provider_name: String,
-    pub total_traffic: String,
-    pub used_traffic: String,
-    pub remaining_traffic: String,
-    pub usage_ratio: String,
-    pub remaining_ratio: String,
-    pub estimated_reset_date: String,
-    pub last_success_update: String,
-    pub query_status: String,
+    pub status_text: String,
+    pub status_kind: AccountStatusKind,
+    pub remaining_text: String,
+    pub total_text: String,
+    pub used_text: String,
+    pub usage_percent_text: String,
+    pub remaining_percent_text: String,
+    pub usage_ratio: f32,
+    pub estimated_reset_text: String,
+    pub last_updated_text: String,
     pub is_refreshing: bool,
     pub has_snapshot: bool,
-    pub usage_ratio_value: f32,
+    pub has_valid_usage: bool,
+    pub is_over_quota: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

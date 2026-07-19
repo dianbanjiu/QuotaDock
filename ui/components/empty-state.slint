@@ -1,0 +1,40 @@
+import { Button, VerticalBox } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+
+export component EmptyState inherits Rectangle {
+    callback add-account-requested();
+
+    background: Theme.surface;
+    border-color: Theme.border;
+    border-width: 1px;
+    border-radius: 8px;
+
+    VerticalBox {
+        alignment: center;
+        spacing: 12px;
+        padding: 32px;
+
+        Text {
+            text: "No accounts yet";
+            font-size: 20px;
+            font-weight: 700;
+            color: Theme.text-primary;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: "Add an account to monitor traffic quota and reset information.";
+            font-size: 13px;
+            color: Theme.text-secondary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        Button {
+            text: "Add Account";
+            min-width: 124px;
+            horizontal-stretch: 0;
+            clicked => { root.add-account-requested(); }
+        }
+    }
+}

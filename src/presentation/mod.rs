@@ -5,4 +5,4 @@ pub mod state;
 pub mod ui_mapper;
 
 pub use app_controller::AppController;
-pub use state::AccountViewState;
+pub use state::{AccountCardViewModel, AccountStatusKind};

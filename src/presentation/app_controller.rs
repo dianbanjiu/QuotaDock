@@ -1,11 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::app::{AppTray, MainWindow};
+use crate::app::{AccountCardData, AppTray, MainWindow};
 use crate::domain::{AccountQueryState, TrafficUnit};
-use crate::presentation::state::TrayIconStatus;
-use crate::presentation::ui_mapper::{account_view_state, tray_view_state};
+use crate::presentation::state::{AccountStatusKind, TrayIconStatus};
+use crate::presentation::ui_mapper::{account_card_view_model, tray_view_state};
 use crate::services::refresh_scheduler::{
     RefreshExecutor, RefreshScheduler, RefreshSchedulerEvent, RefreshSchedulerOptions,
 };
@@ -71,6 +71,34 @@ impl AppController {
             Some(account_id) => self.inner.scheduler.refresh_now(account_id),
             None => self.set_status_message("Save an account before refreshing".to_string()),
         }
+    }
+
+    pub fn refresh_account(&self, account_id: &str) {
+        let Ok(account_id) = account_id.parse::<uuid::Uuid>() else {
+            self.set_status_message("Unable to refresh the selected account".to_string());
+            return;
+        };
+        let is_known_account = self
+            .inner
+            .state
+            .lock()
+            .map(|state| {
+                state
+                    .selected_account
+                    .as_ref()
+                    .is_some_and(|account| account.id == account_id)
+            })
+            .unwrap_or(false);
+        if !is_known_account {
+            self.set_status_message("Unable to refresh the selected account".to_string());
+            return;
+        }
+
+        self.inner.scheduler.refresh_now(account_id);
+    }
+
+    pub fn show_add_account_entry(&self) {
+        self.set_status_message("Account editor will open here".to_string());
     }
 
     pub fn shutdown(&self) {
@@ -222,11 +250,7 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
     match event {
         RefreshSchedulerEvent::RefreshStarted(account_id) => {
             if selected_account_matches(inner, account_id) {
-                replace_account_state_inner(
-                    inner,
-                    AccountQueryState::Loading,
-                    "Refreshing...".to_string(),
-                );
+                set_account_refreshing_inner(inner, true, "Refreshing...".to_string());
             }
         }
         RefreshSchedulerEvent::RefreshFinished {
@@ -295,6 +319,20 @@ fn replace_account_state_inner(
         return;
     };
     state.account = query_state;
+    state.is_refreshing = false;
+    state.status_message = status_message;
+    invoke_state_sync(inner, state.clone());
+}
+
+fn set_account_refreshing_inner(
+    inner: &AppControllerInner,
+    is_refreshing: bool,
+    status_message: String,
+) {
+    let Ok(mut state) = inner.state.lock() else {
+        return;
+    };
+    state.is_refreshing = is_refreshing;
     state.status_message = status_message;
     invoke_state_sync(inner, state.clone());
 }
@@ -355,22 +393,37 @@ fn invoke_status_sync(inner: &AppControllerInner, status_message: String) {
 }
 
 fn apply_state_to_window(window: &MainWindow, state: &AppState) {
-    let account = state.selected_account.as_ref();
-    let view = account_view_state(account, &state.account, state.general_settings.traffic_unit);
-
-    window.set_overview_account_name(view.account_name.into());
-    window.set_overview_provider_name(view.provider_name.into());
-    window.set_overview_total_traffic(view.total_traffic.into());
-    window.set_overview_used_traffic(view.used_traffic.into());
-    window.set_overview_remaining_traffic(view.remaining_traffic.into());
-    window.set_overview_usage_ratio(view.usage_ratio.into());
-    window.set_overview_remaining_ratio(view.remaining_ratio.into());
-    window.set_overview_reset_date(view.estimated_reset_date.into());
-    window.set_overview_last_update(view.last_success_update.into());
-    window.set_overview_query_status(view.query_status.into());
-    window.set_overview_is_refreshing(view.is_refreshing);
-    window.set_overview_has_snapshot(view.has_snapshot);
-    window.set_overview_usage_ratio_value(view.usage_ratio_value);
+    let cards = state
+        .selected_account
+        .as_ref()
+        .map(|account| {
+            let view = account_card_view_model(
+                account,
+                &state.account,
+                state.general_settings.traffic_unit,
+                state.is_refreshing,
+            );
+            vec![AccountCardData {
+                id: view.id.into(),
+                name: view.name.into(),
+                provider_name: view.provider_name.into(),
+                status_text: view.status_text.into(),
+                status_kind: account_status_index(view.status_kind),
+                remaining_text: view.remaining_text.into(),
+                total_text: view.total_text.into(),
+                used_text: view.used_text.into(),
+                usage_percent_text: view.usage_percent_text.into(),
+                usage_ratio: view.usage_ratio,
+                estimated_reset_text: view.estimated_reset_text.into(),
+                last_updated_text: view.last_updated_text.into(),
+                is_refreshing: view.is_refreshing,
+                has_snapshot: view.has_snapshot,
+                has_valid_usage: view.has_valid_usage,
+                is_over_quota: view.is_over_quota,
+            }]
+        })
+        .unwrap_or_default();
+    window.set_overview_accounts(ModelRc::new(VecModel::from(cards)));
 
     window.set_settings_account_name(state.settings.account_name.clone().into());
     window.set_settings_query_url(state.settings.just_my_socks_query_url.clone().into());
@@ -421,6 +474,19 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
             .into(),
     );
     window.set_status_message(state.status_message.clone().into());
+}
+
+fn account_status_index(status: AccountStatusKind) -> i32 {
+    match status {
+        AccountStatusKind::Normal => 0,
+        AccountStatusKind::Low => 1,
+        AccountStatusKind::Critical => 2,
+        AccountStatusKind::Exhausted => 3,
+        AccountStatusKind::Loading => 4,
+        AccountStatusKind::Stale => 5,
+        AccountStatusKind::Failed => 6,
+        AccountStatusKind::Unknown => 7,
+    }
 }
 
 fn apply_status_to_window(window: &MainWindow, status_message: &str) {

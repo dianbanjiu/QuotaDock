@@ -1,0 +1,61 @@
+import { Theme } from "../theme/tokens.slint";
+
+component NavigationItem inherits Rectangle {
+    in property <string> title;
+    in property <bool> selected;
+    callback activated();
+
+    height: 42px;
+    border-radius: 5px;
+    background: root.selected ? Theme.navigation-selected : #00000000;
+
+    Text {
+        text: root.title;
+        color: Theme.text-on-dark;
+        font-size: 14px;
+        vertical-alignment: center;
+        x: 14px;
+        width: parent.width - 28px;
+    }
+
+    TouchArea {
+        clicked => { root.activated(); }
+    }
+}
+
+export component SideNavigation inherits Rectangle {
+    in property <int> current-page;
+    callback overview-requested();
+    callback settings-requested();
+
+    width: 156px;
+    background: Theme.navigation-background;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 8px;
+
+        Text {
+            text: "QuotaDock";
+            color: Theme.text-on-dark;
+            font-size: 20px;
+            font-weight: 700;
+            height: 48px;
+            vertical-alignment: top;
+        }
+
+        NavigationItem {
+            title: "Overview";
+            selected: root.current-page == 0;
+            activated => { root.overview-requested(); }
+        }
+
+        NavigationItem {
+            title: "Settings";
+            selected: root.current-page == 1;
+            activated => { root.settings-requested(); }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+    }
+}

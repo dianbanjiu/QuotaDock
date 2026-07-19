@@ -1,0 +1,26 @@
+import { Theme } from "../theme/tokens.slint";
+
+export component TrafficProgress inherits Rectangle {
+    in property <float> usage-ratio;
+    in property <int> status-kind;
+    in property <bool> has-valid-usage;
+
+    height: 12px;
+    border-radius: 6px;
+    background: Theme.surface-muted;
+    clip: true;
+
+    Rectangle {
+        visible: root.has-valid-usage;
+        x: 0px;
+        y: 0px;
+        width: parent.width * (root.usage-ratio < 0 ? 0 : root.usage-ratio > 1 ? 1 : root.usage-ratio);
+        height: parent.height;
+        border-radius: 6px;
+        background: root.status-kind == 0 ? Theme.normal-accent
+            : root.status-kind == 1 ? Theme.warning-accent
+            : root.status-kind == 2 || root.status-kind == 3 ? Theme.critical-accent
+            : root.status-kind == 6 ? Theme.error-accent
+            : Theme.stale-accent;
+    }
+}

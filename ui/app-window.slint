@@ -2,6 +2,8 @@ import { Palette } from "std-widgets.slint";
 import { AccountCardData } from "components/account-list-item.slint";
 import { ConfirmationDialog } from "components/confirmation-dialog.slint";
 import { TopToolbar } from "components/top-toolbar.slint";
+import { TooltipOverlay, TooltipState } from "components/tooltip-overlay.slint";
+export { TooltipState } from "components/tooltip-overlay.slint";
 import { OverviewPage } from "pages/overview-page.slint";
 import { AccountDetailsPage } from "pages/account-details-page.slint";
 import { AccountEditorPage } from "pages/account-editor-page.slint";
@@ -196,6 +198,12 @@ export component MainWindow inherits Window {
                 numeric-change-requested => { root.settings-numeric-change-requested(); }
             }
         }
+    }
+
+    TooltipOverlay {
+        width: parent.width;
+        height: parent.height;
+        z: 1000;
     }
 
     ConfirmationDialog {

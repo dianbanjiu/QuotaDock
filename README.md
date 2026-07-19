@@ -27,7 +27,7 @@ The current implementation provides:
 - Presentation-layer account-card ViewModels and settings state mapping, keeping domain types out of Slint.
 - Centralized traffic byte and ratio formatting for decimal GB and binary GiB display.
 - Compact top toolbar navigation with overview, settings, refresh-all, and add-account actions, plus full-width 124px three-row account cards with provider identity, status pills, traffic progress, and right-aligned actions.
-- Bundled SVG action icons avoid system-font glyph dependencies; account cards show relative update times with full local timestamps available in tooltips and details.
+- Bundled SVG action icons avoid system-font glyph dependencies; a window-level delayed tooltip overlay keeps action hints and full account timestamps visible outside card and scroll clipping boundaries.
 - Left-aligned traffic progress with bounded ratios, explicit used/remaining text, and distinct unknown and over-quota states.
 - Compact account details page with explicit traffic totals and percentages, reset and last-success metadata, recent-error display, refresh/edit/delete actions, and a lightweight history placeholder.
 - Provider-aware standalone account editor for adding and editing Just My Socks accounts, testing unsaved connection data, validating fields, deleting saved accounts, and confirming discarded changes.
@@ -131,4 +131,4 @@ Measured on Windows on 2026-07-19 using `target\release\quota-dock.exe` with tem
 - TCP connections after the 10 second idle sample: 0.
 - Runtime files written during startup sample: `config.json` only; no file changed during the measured 5 second idle interval.
 
-The memory result is above the initial 30 MB engineering target. The current measurement points to the GUI/runtime baseline rather than refresh scheduling or network activity; no high-frequency polling, idle network request, or continuous idle disk write was observed. The layout matrix covers 760px, 1000px, and 1200px widths; Simplified Chinese, Traditional Chinese, and English; light and dark themes; and empty, single-account, and multi-account states. Window-open latency, manual refresh resource deltas, and long-running tray stability require interactive validation with a real account.
+The memory result is above the initial 30 MB engineering target. The current measurement points to the GUI/runtime baseline rather than refresh scheduling or network activity; no high-frequency polling, idle network request, or continuous idle disk write was observed. The layout matrix covers 760px, 950px, and 1200px widths; Simplified Chinese, Traditional Chinese, and English; light and dark themes; and empty, single-account, and multi-account states. Window-open latency, manual refresh resource deltas, and long-running tray stability require interactive validation with a real account.

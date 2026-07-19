@@ -32,19 +32,42 @@ export global Theme {
     in-out property <color> tooltip-background: root.dark ? #eef1f3 : #253038;
     in-out property <color> tooltip-text: root.dark ? #172027 : #ffffff;
 
+    // Shared visual language for cards, controls, settings rows, and overlays.
+    out property <length> spacing-xs: 4px;
+    out property <length> spacing-sm: 8px;
+    out property <length> spacing-md: 12px;
+    out property <length> spacing-lg: 20px;
+    out property <length> control-height-sm: 34px;
+    out property <length> control-height-md: 36px;
+    out property <length> font-size-caption: 12px;
+    out property <length> font-size-body: 14px;
+    out property <length> font-size-subtitle: 16px;
+    out property <length> font-size-title: 18px;
+    out property <length> font-size-metric: 21px;
+    out property <length> radius-sm: 6px;
+    out property <length> radius-md: 8px;
+    out property <length> radius-lg: 16px;
+    out property <color> border-subtle: root.border;
+    out property <color> background-page: root.window-background;
+    out property <color> background-card: root.surface;
+    out property <color> background-hover: root.surface-hover;
+    out property <color> accent: root.normal-accent;
+    out property <length> tooltip-height: 28px;
+    out property <length> tooltip-gap: 7px;
+
     out property <length> toolbar-height: 68px;
     out property <length> content-padding: 32px;
-    out property <length> action-size: 36px;
-    out property <length> control-radius: 8px;
-    out property <length> card-radius: 16px;
+    out property <length> action-size: root.control-height-md;
+    out property <length> control-radius: root.radius-md;
+    out property <length> card-radius: root.radius-lg;
     out property <length> card-padding: 18px;
     out property <length> card-gap: 14px;
     out property <length> account-card-height: 124px;
     out property <length> account-list-bottom-padding: 20px;
-    out property <length> icon-button-size: 34px;
+    out property <length> icon-button-size: root.control-height-sm;
     out property <length> provider-icon-size: 40px;
     out property <length> progress-height: 7px;
     out property <length> app-title-font-size: 24px;
-    out property <length> body-font-size: 14px;
-    out property <length> caption-font-size: 12px;
+    out property <length> body-font-size: root.font-size-body;
+    out property <length> caption-font-size: root.font-size-caption;
 }

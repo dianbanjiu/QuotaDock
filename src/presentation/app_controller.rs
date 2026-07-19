@@ -1207,6 +1207,7 @@ mod tests {
         let toolbar = include_str!("../../ui/components/top-toolbar.slint");
         let account_item = include_str!("../../ui/components/account-list-item.slint");
         let icon_button = include_str!("../../ui/components/icon-button.slint");
+        let tooltip_overlay = include_str!("../../ui/components/tooltip-overlay.slint");
         let progress = include_str!("../../ui/components/traffic-progress.slint");
         let overview = include_str!("../../ui/pages/overview-page.slint");
         let details = include_str!("../../ui/pages/account-details-page.slint");
@@ -1233,6 +1234,9 @@ mod tests {
         assert!(account_item.contains("min-width: 180px"));
         assert!(account_item.contains("root.data.name"));
         assert!(account_item.contains("last-updated-full-text"));
+        assert!(account_item.contains("Theme.font-size-metric"));
+        assert!(account_item.contains("Strings.traffic-total"));
+        assert!(account_item.contains(" · "));
         assert!(account_item.contains("assets/icons/refresh.svg"));
         assert!(account_item.contains("assets/icons/edit.svg"));
         assert!(account_item.contains("assets/icons/more.svg"));
@@ -1241,6 +1245,16 @@ mod tests {
         assert!(!account_item.contains('⋯'));
         assert!(icon_button.contains("in property <image> icon"));
         assert!(icon_button.contains("accessible-label: root.tooltip"));
+        assert!(icon_button.contains("TooltipState.request-show"));
+        assert!(toolbar.contains("TooltipState.request-show"));
+        assert!(account_item.contains("TooltipState.request-show"));
+        assert!(app_window.contains("TooltipOverlay"));
+        assert!(tooltip_overlay.contains("export global TooltipState"));
+        assert!(icon_button.contains("absolute-position"));
+        assert!(toolbar.contains("absolute-position"));
+        assert!(tooltip_overlay.contains("interval: 400ms"));
+        assert!(tooltip_overlay.contains("self.running = false"));
+        assert_eq!(tooltip_overlay.matches("Timer {").count(), 1);
         assert!(progress.contains("x: 0px"));
         assert!(progress.contains("root.usage-ratio > 1 ? 1"));
         assert!(overview.contains("root.accounts.length * Theme.account-card-height"));

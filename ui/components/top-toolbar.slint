@@ -1,6 +1,7 @@
 import { NavigationTabs } from "navigation-tabs.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
+import { TooltipState } from "tooltip-overlay.slint";
 
 component ToolbarButton inherits FocusScope {
     in property <string> title;
@@ -58,33 +59,28 @@ component ToolbarButton inherits FocusScope {
         }
 
         touch := TouchArea {
-            enabled: root.enabled;
             mouse-cursor: root.enabled ? pointer : default;
-            clicked => {
-                root.focus();
-                root.activated();
+            changed has-hover => {
+                if self.has-hover && root.tooltip != "" {
+                    TooltipState.request-show(
+                        root.tooltip,
+                        button-background.absolute-position.x,
+                        button-background.absolute-position.y,
+                        button-background.width,
+                        button-background.height,
+                        0
+                    );
+                } else {
+                    TooltipState.hide();
+                }
             }
-        }
-    }
-
-    Rectangle {
-        visible: touch.has-hover && root.tooltip != "";
-        x: max(0px, parent.width - self.width);
-        y: parent.height + 7px;
-        width: tooltip-text.preferred-width + 16px;
-        height: 28px;
-        border-radius: 5px;
-        background: Theme.tooltip-background;
-        z: 20;
-
-        tooltip-text := Text {
-            x: 8px;
-            width: parent.width - 16px;
-            text: root.tooltip;
-            color: Theme.tooltip-text;
-            font-size: Theme.caption-font-size;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+            clicked => {
+                TooltipState.hide();
+                if root.enabled {
+                    root.focus();
+                    root.activated();
+                }
+            }
         }
     }
 }

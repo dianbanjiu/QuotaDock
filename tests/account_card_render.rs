@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use quota_dock::app::{AccountCardData, MainWindow, Strings};
+use quota_dock::app::{AccountCardData, MainWindow, Strings, TooltipState};
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel,
 };
@@ -11,7 +11,7 @@ const HEIGHT: u32 = 500;
 
 thread_local! {
     static SOFTWARE_WINDOW: Rc<MinimalSoftwareWindow> =
-        MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+        MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
 }
 
 struct TestPlatform;
@@ -107,6 +107,39 @@ fn account_card_renders_at_all_acceptance_widths_without_clipping_or_scrollbar()
         scrollbar_pixels > 80,
         "scrollbar pixels: {scrollbar_pixels}"
     );
+
+    // The window-level overlay clamps tooltips inside the right edge in both placements.
+    let tooltip = window.global::<TooltipState>();
+    tooltip.set_text("Add account tooltip".into());
+    tooltip.set_anchor_x(720.0);
+    tooltip.set_anchor_y(16.0);
+    tooltip.set_anchor_width(36.0);
+    tooltip.set_anchor_height(36.0);
+    tooltip.set_placement(0);
+    tooltip.set_pending(false);
+    tooltip.set_visible(true);
+    let pixels = render(&software_window, 760);
+    assert!(dark_pixels(&pixels, 760, 560, 60, 748, 102) > 500);
+    let below_right_margin = dark_pixels(&pixels, 760, 748, 70, 760, 96);
+    assert!(
+        below_right_margin < 10,
+        "below right margin: {below_right_margin}"
+    );
+
+    tooltip.set_text("Refresh account tooltip".into());
+    tooltip.set_anchor_y(150.0);
+    tooltip.set_placement(1);
+    let pixels = render(&software_window, 760);
+    assert!(dark_pixels(&pixels, 760, 540, 108, 748, 142) > 500);
+    let above_right_margin = dark_pixels(&pixels, 760, 748, 112, 760, 138);
+    assert!(
+        above_right_margin < 10,
+        "above right margin: {above_right_margin}"
+    );
+
+    tooltip.invoke_hide();
+    assert!(!tooltip.get_visible());
+    assert!(!tooltip.get_pending());
 }
 
 fn sample_account() -> AccountCardData {

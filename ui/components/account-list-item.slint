@@ -3,6 +3,7 @@ import { IconButton } from "icon-button.slint";
 import { ProviderIcon } from "provider-icon.slint";
 import { StatusPill } from "status-pill.slint";
 import { TrafficProgress } from "traffic-progress.slint";
+import { TooltipState } from "tooltip-overlay.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
 
@@ -56,13 +57,13 @@ export component AccountListItem inherits Rectangle {
         padding-right: Theme.card-padding;
         padding-top: 16px;
         padding-bottom: 16px;
-        spacing: 7px;
+        spacing: Theme.tooltip-gap;
         z: 1;
 
         // Identity, status, update time, and actions share one baseline.
         HorizontalLayout {
-            height: 34px;
-            spacing: 8px;
+            height: Theme.control-height-sm;
+            spacing: Theme.spacing-sm;
 
             ProviderIcon {
                 width: 34px;
@@ -72,14 +73,14 @@ export component AccountListItem inherits Rectangle {
 
             name-box := Rectangle {
                 min-width: 180px;
-                height: 34px;
+                height: Theme.control-height-sm;
                 horizontal-stretch: 1;
                 background: #00000000;
 
-                Text {
+                name-text := Text {
                     text: root.data.name;
-                    font-size: 18px;
-                    font-weight: 700;
+                    font-size: Theme.font-size-title;
+                    font-weight: 600;
                     color: Theme.text-primary;
                     vertical-alignment: center;
                     overflow: elide;
@@ -87,27 +88,21 @@ export component AccountListItem inherits Rectangle {
 
                 name-touch := TouchArea {
                     mouse-cursor: pointer;
-                    clicked => { root.open-details-requested(root.data.id); }
-                }
-
-                Rectangle {
-                    visible: name-touch.has-hover && root.data.name != "";
-                    x: 0px;
-                    y: -31px;
-                    width: name-tooltip-text.preferred-width + 16px;
-                    height: 27px;
-                    border-radius: 5px;
-                    background: Theme.tooltip-background;
-                    z: 100;
-
-                    name-tooltip-text := Text {
-                        x: 8px;
-                        width: parent.width - 16px;
-                        text: root.data.name;
-                        color: Theme.tooltip-text;
-                        font-size: Theme.caption-font-size;
-                        vertical-alignment: center;
+                    changed has-hover => {
+                        if self.has-hover && name-text.preferred-width > name-box.width {
+                            TooltipState.request-show(
+                                root.data.name,
+                                name-box.absolute-position.x,
+                                name-box.absolute-position.y,
+                                name-box.width,
+                                name-box.height,
+                                1
+                            );
+                        } else {
+                            TooltipState.hide();
+                        }
                     }
+                    clicked => { root.open-details-requested(root.data.id); }
                 }
             }
 
@@ -121,7 +116,7 @@ export component AccountListItem inherits Rectangle {
                 min-width: 92px;
                 preferred-width: 112px;
                 max-width: 126px;
-                height: 34px;
+                height: Theme.control-height-sm;
                 background: #00000000;
 
                 Text {
@@ -135,25 +130,19 @@ export component AccountListItem inherits Rectangle {
 
                 updated-touch := TouchArea {
                     mouse-cursor: default;
-                }
-
-                Rectangle {
-                    visible: updated-touch.has-hover && !root.data.is-refreshing && root.data.last-updated-full-text != "-";
-                    x: parent.width - self.width;
-                    y: -31px;
-                    width: updated-tooltip-text.preferred-width + 16px;
-                    height: 27px;
-                    border-radius: 5px;
-                    background: Theme.tooltip-background;
-                    z: 100;
-
-                    updated-tooltip-text := Text {
-                        x: 8px;
-                        width: parent.width - 16px;
-                        text: Strings.last-updated + " " + root.data.last-updated-full-text;
-                        color: Theme.tooltip-text;
-                        font-size: Theme.caption-font-size;
-                        vertical-alignment: center;
+                    changed has-hover => {
+                        if self.has-hover && !root.data.is-refreshing && root.data.last-updated-full-text != "-" {
+                            TooltipState.request-show(
+                                Strings.last-updated + " " + root.data.last-updated-full-text,
+                                updated-box.absolute-position.x,
+                                updated-box.absolute-position.y,
+                                updated-box.width,
+                                updated-box.height,
+                                1
+                            );
+                        } else {
+                            TooltipState.hide();
+                        }
                     }
                 }
             }
@@ -178,35 +167,40 @@ export component AccountListItem inherits Rectangle {
             }
         }
 
-        // Traffic values form one row so the main value receives available width first.
+        // The remaining value is the primary metric; total and used data stay secondary.
         HorizontalLayout {
-            height: 20px;
-            spacing: 12px;
+            height: 23px;
+            spacing: Theme.spacing-md;
 
             Text {
                 min-width: 220px;
-                horizontal-stretch: 1;
-                text: root.data.has-snapshot ? Strings.traffic-remaining + " " + root.data.remaining-text + " / " + root.data.total-text : Strings.traffic-unavailable;
-                font-size: 18px;
-                font-weight: 700;
+                text: root.data.has-snapshot ? Strings.traffic-remaining + " " + root.data.remaining-text : Strings.traffic-unavailable;
+                font-size: root.data.has-snapshot ? Theme.font-size-metric : Theme.font-size-subtitle;
+                font-weight: 600;
                 color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-primary;
                 vertical-alignment: center;
                 overflow: elide;
             }
 
             Text {
-                text: root.data.has-valid-usage ? Strings.traffic-used + " " + root.data.usage-percent-text : Strings.usage-unknown;
+                horizontal-stretch: 1;
+                text: root.data.has-snapshot
+                    ? Strings.traffic-total + " " + root.data.total-text + " · "
+                        + (root.data.has-valid-usage ? Strings.traffic-used + " " + root.data.usage-percent-text : Strings.usage-unknown)
+                    : "";
                 color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-secondary;
-                font-size: Theme.caption-font-size;
-                horizontal-alignment: right;
+                font-size: Theme.font-size-body;
+                font-weight: 400;
+                horizontal-alignment: left;
                 vertical-alignment: center;
+                overflow: elide;
             }
         }
 
         // The progress bar owns the remaining width and stays visually attached to its labels.
         HorizontalLayout {
             height: 20px;
-            spacing: 14px;
+            spacing: Theme.spacing-md;
 
             Rectangle {
                 min-width: 220px;
@@ -227,7 +221,7 @@ export component AccountListItem inherits Rectangle {
                 max-width: 240px;
                 text: Strings.estimated-reset + " " + root.data.estimated-reset-text;
                 color: Theme.text-secondary;
-                font-size: Theme.caption-font-size;
+                font-size: Theme.font-size-caption;
                 horizontal-alignment: right;
                 vertical-alignment: center;
                 overflow: elide;

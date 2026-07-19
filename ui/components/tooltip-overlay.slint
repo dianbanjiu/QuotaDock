@@ -1,0 +1,72 @@
+import { Theme } from "../theme/tokens.slint";
+
+// Placement values are 0 for below the anchor and 1 for above it.
+export global TooltipState {
+    in-out property <bool> pending: false;
+    in-out property <bool> visible: false;
+    in-out property <string> text: "";
+    in-out property <length> anchor-x: 0px;
+    in-out property <length> anchor-y: 0px;
+    in-out property <length> anchor-width: 0px;
+    in-out property <length> anchor-height: 0px;
+    in-out property <int> placement: 0;
+
+    callback request-show(string, length, length, length, length, int);
+    callback hide();
+
+    request-show(text, x, y, width, height, placement) => {
+        root.pending = false;
+        root.visible = false;
+        root.text = text;
+        root.anchor-x = x;
+        root.anchor-y = y;
+        root.anchor-width = width;
+        root.anchor-height = height;
+        root.placement = placement;
+        root.pending = text != "";
+    }
+
+    hide => {
+        root.pending = false;
+        root.visible = false;
+    }
+}
+
+export component TooltipOverlay inherits Rectangle {
+    background: #00000000;
+
+    show-delay := Timer {
+        interval: 400ms;
+        running: TooltipState.pending;
+        triggered => {
+            self.running = false;
+            if TooltipState.pending {
+                TooltipState.pending = false;
+                TooltipState.visible = true;
+            }
+        }
+    }
+
+    tooltip := Rectangle {
+        property <length> preferred-x: TooltipState.anchor-x + TooltipState.anchor-width / 2 - self.width / 2;
+        visible: TooltipState.visible && TooltipState.text != "";
+        x: min(max(Theme.spacing-md, self.preferred-x), root.width - self.width - Theme.spacing-md);
+        y: TooltipState.placement == 0
+            ? min(root.height - self.height - Theme.spacing-md, TooltipState.anchor-y + TooltipState.anchor-height + Theme.tooltip-gap)
+            : max(Theme.spacing-md, TooltipState.anchor-y - self.height - Theme.tooltip-gap);
+        width: min(tooltip-text.preferred-width + 2 * Theme.spacing-sm, root.width - 2 * Theme.spacing-md);
+        height: Theme.tooltip-height;
+        border-radius: Theme.radius-sm;
+        background: Theme.tooltip-background;
+        z: 1000;
+
+        tooltip-text := Text {
+            text: TooltipState.text;
+            color: Theme.tooltip-text;
+            font-size: Theme.font-size-caption;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

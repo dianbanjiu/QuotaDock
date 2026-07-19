@@ -1,6 +1,7 @@
 use thiserror::Error;
 
 use crate::infrastructure::windows::single_instance::SingleInstanceError;
+use crate::services::ServiceError;
 
 #[derive(Debug, Error)]
 pub enum AppError {
@@ -12,4 +13,7 @@ pub enum AppError {
 
     #[error("single instance error: {0}")]
     SingleInstance(#[from] SingleInstanceError),
+
+    #[error("service error: {0}")]
+    Service(#[from] ServiceError),
 }

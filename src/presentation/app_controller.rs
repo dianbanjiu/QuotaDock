@@ -1,0 +1,317 @@
+use std::sync::{Arc, Mutex};
+
+use crate::app::MainWindow;
+use crate::domain::{AccountQueryState, TrafficUnit};
+use crate::presentation::ui_mapper::account_view_state;
+use crate::services::{AppState, ApplicationService, SettingsUpdate};
+
+#[derive(Clone)]
+pub struct AppController {
+    inner: Arc<AppControllerInner>,
+}
+
+struct AppControllerInner {
+    service: Arc<ApplicationService>,
+    ui: slint::Weak<MainWindow>,
+    state: Mutex<AppState>,
+    is_refreshing: Mutex<bool>,
+}
+
+impl AppController {
+    pub fn new(
+        service: Arc<ApplicationService>,
+        ui: slint::Weak<MainWindow>,
+    ) -> Result<Self, crate::services::ServiceError> {
+        let state = service.app_state()?;
+        Ok(Self {
+            inner: Arc::new(AppControllerInner {
+                service,
+                ui,
+                state: Mutex::new(state),
+                is_refreshing: Mutex::new(false),
+            }),
+        })
+    }
+
+    pub fn initialize_ui(&self) {
+        self.sync_current_state();
+    }
+
+    pub fn refresh_now(&self) {
+        if !self.start_refresh() {
+            return;
+        }
+
+        self.replace_account_state(AccountQueryState::Loading, "Refreshing...".to_string());
+        let controller = self.clone();
+        spawn_background(move || {
+            let service = controller.inner.service.clone();
+            let result = run_current_thread(async move { service.refresh_primary_account().await });
+
+            match result {
+                Ok(Ok(query_state)) => {
+                    controller.finish_refresh(query_state, "Refresh finished".to_string());
+                }
+                Ok(Err(error)) => {
+                    controller.finish_refresh(
+                        AccountQueryState::Failed {
+                            error: error.to_string(),
+                        },
+                        "Refresh failed".to_string(),
+                    );
+                }
+                Err(error) => {
+                    controller.finish_refresh(
+                        AccountQueryState::Failed {
+                            error: error.clone(),
+                        },
+                        error,
+                    );
+                }
+            }
+        });
+    }
+
+    pub fn save_settings_from_ui(&self) {
+        let Some(window) = self.inner.ui.upgrade() else {
+            return;
+        };
+
+        let update = SettingsUpdate {
+            account_name: window.get_settings_account_name().to_string(),
+            just_my_socks_query_url: window.get_settings_query_url().to_string(),
+            auto_refresh_enabled: window.get_settings_auto_refresh_enabled(),
+            refresh_interval_minutes: parse_u32(&window.get_settings_refresh_interval(), 60),
+            request_timeout_seconds: parse_u32(&window.get_settings_request_timeout(), 15),
+            traffic_unit: if window.get_settings_traffic_unit_index() == 1 {
+                TrafficUnit::Binary
+            } else {
+                TrafficUnit::Decimal
+            },
+            start_with_windows: window.get_settings_start_with_windows(),
+            start_minimized: window.get_settings_start_minimized(),
+            close_to_tray: window.get_settings_close_to_tray(),
+            theme_index: window.get_settings_theme_index(),
+            notifications_enabled: window.get_settings_notifications_enabled(),
+            low_remaining_percent: parse_u8(&window.get_settings_low_threshold(), 20),
+            notify_after_consecutive_failures: parse_u32(
+                &window.get_settings_failure_threshold(),
+                3,
+            ),
+        };
+
+        match self.inner.service.save_settings(update) {
+            Ok(mut state) => {
+                state.status_message = "Settings saved".to_string();
+                self.replace_state(state);
+            }
+            Err(error) => {
+                self.set_status_message(format!("Settings save failed: {error}"));
+            }
+        }
+    }
+
+    pub fn test_connection_from_ui(&self) {
+        let Some(window) = self.inner.ui.upgrade() else {
+            return;
+        };
+        let query_url = window.get_settings_query_url().to_string();
+        if query_url.trim().is_empty() {
+            self.set_status_message("Enter a Just My Socks query URL first".to_string());
+            return;
+        }
+
+        self.set_status_message("Testing connection...".to_string());
+        let controller = self.clone();
+        spawn_background(move || {
+            let service = controller.inner.service.clone();
+            let result =
+                run_current_thread(async move { service.test_connection(query_url).await });
+
+            match result {
+                Ok(Ok(())) => {
+                    controller.set_status_message("Connection test succeeded".to_string())
+                }
+                Ok(Err(error)) => {
+                    controller.set_status_message(format!("Connection test failed: {error}"));
+                }
+                Err(error) => controller.set_status_message(error),
+            }
+        });
+    }
+
+    pub fn toggle_query_url_revealed(&self) {
+        let Some(window) = self.inner.ui.upgrade() else {
+            return;
+        };
+        window.set_settings_query_url_revealed(!window.get_settings_query_url_revealed());
+    }
+
+    fn sync_current_state(&self) {
+        let Ok(state) = self.inner.state.lock().map(|state| state.clone()) else {
+            return;
+        };
+        self.invoke_state_sync(state);
+    }
+
+    fn replace_account_state(&self, query_state: AccountQueryState, status_message: String) {
+        let Ok(mut state) = self.inner.state.lock() else {
+            return;
+        };
+        state.account = query_state;
+        state.status_message = status_message;
+        self.invoke_state_sync(state.clone());
+    }
+
+    fn replace_state(&self, state: AppState) {
+        if let Ok(mut current) = self.inner.state.lock() {
+            *current = state.clone();
+        }
+        self.invoke_state_sync(state);
+    }
+
+    fn set_status_message(&self, status_message: String) {
+        let Ok(mut state) = self.inner.state.lock() else {
+            return;
+        };
+        state.status_message = status_message;
+        self.invoke_state_sync(state.clone());
+    }
+
+    fn finish_refresh(&self, query_state: AccountQueryState, status_message: String) {
+        if let Ok(mut refreshing) = self.inner.is_refreshing.lock() {
+            *refreshing = false;
+        }
+        self.replace_account_state(query_state, status_message);
+    }
+
+    fn start_refresh(&self) -> bool {
+        let Ok(mut refreshing) = self.inner.is_refreshing.lock() else {
+            return false;
+        };
+        if *refreshing {
+            return false;
+        }
+        *refreshing = true;
+        true
+    }
+
+    fn invoke_state_sync(&self, state: AppState) {
+        let ui = self.inner.ui.clone();
+        let fallback_state = state.clone();
+        let result = slint::invoke_from_event_loop(move || {
+            let Some(window) = ui.upgrade() else {
+                return;
+            };
+            apply_state_to_window(&window, &state);
+        });
+
+        if result.is_err() {
+            if let Some(window) = self.inner.ui.upgrade() {
+                apply_state_to_window(&window, &fallback_state);
+            }
+        }
+    }
+}
+
+fn apply_state_to_window(window: &MainWindow, state: &AppState) {
+    let account = state.selected_account.as_ref();
+    let view = account_view_state(account, &state.account, state.general_settings.traffic_unit);
+
+    window.set_overview_account_name(view.account_name.into());
+    window.set_overview_provider_name(view.provider_name.into());
+    window.set_overview_total_traffic(view.total_traffic.into());
+    window.set_overview_used_traffic(view.used_traffic.into());
+    window.set_overview_remaining_traffic(view.remaining_traffic.into());
+    window.set_overview_usage_ratio(view.usage_ratio.into());
+    window.set_overview_remaining_ratio(view.remaining_ratio.into());
+    window.set_overview_reset_date(view.estimated_reset_date.into());
+    window.set_overview_last_update(view.last_success_update.into());
+    window.set_overview_query_status(view.query_status.into());
+    window.set_overview_is_refreshing(view.is_refreshing);
+    window.set_overview_has_snapshot(view.has_snapshot);
+    window.set_overview_usage_ratio_value(view.usage_ratio_value);
+
+    window.set_settings_account_name(state.settings.account_name.clone().into());
+    window.set_settings_query_url(state.settings.just_my_socks_query_url.clone().into());
+    window.set_settings_query_url_revealed(state.settings.query_url_revealed);
+    window.set_settings_query_url_mask(
+        mask_query_url(&state.settings.just_my_socks_query_url).into(),
+    );
+    window.set_settings_auto_refresh_enabled(state.general_settings.auto_refresh_enabled);
+    window.set_settings_refresh_interval(
+        state
+            .general_settings
+            .refresh_interval_minutes
+            .to_string()
+            .into(),
+    );
+    window.set_settings_request_timeout(
+        state
+            .general_settings
+            .request_timeout_seconds
+            .to_string()
+            .into(),
+    );
+    window.set_settings_traffic_unit_index(match state.general_settings.traffic_unit {
+        TrafficUnit::Decimal => 0,
+        TrafficUnit::Binary => 1,
+    });
+    window.set_settings_start_with_windows(state.general_settings.start_with_windows);
+    window.set_settings_start_minimized(state.general_settings.start_minimized);
+    window.set_settings_close_to_tray(state.general_settings.close_to_tray);
+    window.set_settings_theme_index(match state.general_settings.theme {
+        crate::domain::ThemeMode::System => 0,
+        crate::domain::ThemeMode::Light => 1,
+        crate::domain::ThemeMode::Dark => 2,
+    });
+    window.set_settings_notifications_enabled(state.notification_settings.enabled);
+    window.set_settings_low_threshold(
+        state
+            .notification_settings
+            .low_remaining_percent
+            .to_string()
+            .into(),
+    );
+    window.set_settings_failure_threshold(
+        state
+            .notification_settings
+            .notify_after_consecutive_failures
+            .to_string()
+            .into(),
+    );
+    window.set_status_message(state.status_message.clone().into());
+}
+
+fn mask_query_url(query_url: &str) -> String {
+    if query_url.trim().is_empty() {
+        "No URL saved".to_string()
+    } else {
+        "********".to_string()
+    }
+}
+
+fn parse_u32(value: &str, fallback: u32) -> u32 {
+    value.trim().parse().unwrap_or(fallback)
+}
+
+fn parse_u8(value: &str, fallback: u8) -> u8 {
+    value.trim().parse().unwrap_or(fallback)
+}
+
+fn spawn_background(work: impl FnOnce() + Send + 'static) {
+    let _ = std::thread::Builder::new()
+        .name("quota-dock-ui-worker".to_string())
+        .spawn(work);
+}
+
+fn run_current_thread<F, T>(future: F) -> Result<T, String>
+where
+    F: std::future::Future<Output = T>,
+{
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("Background runtime failed: {error}"))?;
+    Ok(runtime.block_on(future))
+}

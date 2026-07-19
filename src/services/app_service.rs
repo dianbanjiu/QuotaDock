@@ -1,0 +1,339 @@
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use secrecy::{ExposeSecret, SecretString};
+use thiserror::Error;
+use uuid::Uuid;
+
+use crate::domain::{
+    AccountQueryState, GeneralSettings, NotificationSettings, ProviderKind, SubscriptionAccount,
+    TrafficUnit,
+};
+use crate::infrastructure::cache_store::{CacheError, CacheStore};
+use crate::infrastructure::config_store::{AppConfig, ConfigError, ConfigStore};
+use crate::infrastructure::credential_store::{
+    CredentialError, CredentialStore, credential_key_for_account,
+};
+use crate::infrastructure::http_client::build_http_client;
+use crate::infrastructure::paths::{AppPaths, PathError};
+use crate::providers::just_my_socks::JustMySocksProvider;
+use crate::providers::registry::ProviderRegistry;
+use crate::services::state::{AppState, SettingsViewState};
+use crate::services::traffic_service::{TrafficService, TrafficServiceError};
+
+pub struct ApplicationService {
+    config_store: ConfigStore,
+    cache_path: std::path::PathBuf,
+    credentials: Arc<dyn CredentialStore + Send + Sync>,
+    inner: Mutex<ServiceInner>,
+}
+
+struct ServiceInner {
+    config: AppConfig,
+    traffic: Arc<TrafficService>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsUpdate {
+    pub account_name: String,
+    pub just_my_socks_query_url: String,
+    pub auto_refresh_enabled: bool,
+    pub refresh_interval_minutes: u32,
+    pub request_timeout_seconds: u32,
+    pub traffic_unit: TrafficUnit,
+    pub start_with_windows: bool,
+    pub start_minimized: bool,
+    pub close_to_tray: bool,
+    pub theme_index: i32,
+    pub notifications_enabled: bool,
+    pub low_remaining_percent: u8,
+    pub notify_after_consecutive_failures: u32,
+}
+
+#[derive(Debug, Error)]
+pub enum ServiceError {
+    #[error("path error: {0}")]
+    Path(#[from] PathError),
+
+    #[error("configuration error: {0}")]
+    Config(#[from] ConfigError),
+
+    #[error("cache error: {0}")]
+    Cache(#[from] CacheError),
+
+    #[error("credential error: {0}")]
+    Credential(#[from] CredentialError),
+
+    #[error("traffic error: {0}")]
+    Traffic(#[from] TrafficServiceError),
+}
+
+impl ApplicationService {
+    pub fn from_env(
+        credentials: Arc<dyn CredentialStore + Send + Sync>,
+    ) -> Result<Self, ServiceError> {
+        Self::new(AppPaths::from_env()?, credentials)
+    }
+
+    pub fn new(
+        paths: AppPaths,
+        credentials: Arc<dyn CredentialStore + Send + Sync>,
+    ) -> Result<Self, ServiceError> {
+        let config_store = ConfigStore::new(paths.config_file());
+        let config = config_store.load_or_default()?;
+        let cache_path = paths.cache_file();
+        let traffic = Arc::new(build_traffic_service(
+            cache_path.clone(),
+            credentials.clone(),
+            config.general.request_timeout_seconds,
+        )?);
+
+        Ok(Self {
+            config_store,
+            cache_path,
+            credentials,
+            inner: Mutex::new(ServiceInner { config, traffic }),
+        })
+    }
+
+    pub fn app_state(&self) -> Result<AppState, ServiceError> {
+        let inner = self.lock_inner()?;
+        self.state_from_config(&inner.config, &inner.traffic)
+    }
+
+    pub fn save_settings(&self, update: SettingsUpdate) -> Result<AppState, ServiceError> {
+        let mut inner = self.lock_inner()?;
+        let old_timeout = inner.config.general.request_timeout_seconds;
+        let mut config = inner.config.clone();
+
+        apply_general_settings(&mut config.general, &update);
+        apply_notification_settings(&mut config.notifications, &update);
+        let account_id = ensure_primary_account(&mut config, update.account_name);
+
+        if !update.just_my_socks_query_url.trim().is_empty() {
+            let credential_key = credential_key_for_account(account_id);
+            self.credentials.save_query_url(
+                &credential_key,
+                &SecretString::from(update.just_my_socks_query_url),
+            )?;
+            if let Some(account) = config.accounts.first_mut() {
+                account.credential_key = credential_key;
+            }
+        }
+
+        self.config_store.save(&config)?;
+        if old_timeout != config.general.request_timeout_seconds {
+            inner.traffic = Arc::new(build_traffic_service(
+                self.cache_path.clone(),
+                self.credentials.clone(),
+                config.general.request_timeout_seconds,
+            )?);
+        }
+        inner.config = config;
+        self.state_from_config(&inner.config, &inner.traffic)
+    }
+
+    pub async fn refresh_primary_account(&self) -> Result<AccountQueryState, ServiceError> {
+        let (account, traffic) = {
+            let inner = self.lock_inner()?;
+            let Some(account) = inner.config.accounts.first().cloned() else {
+                return Ok(AccountQueryState::NeverFetched);
+            };
+            (account, inner.traffic.clone())
+        };
+
+        match traffic.refresh_account(&account).await {
+            Ok(snapshot) => Ok(AccountQueryState::Available(snapshot)),
+            Err(error) => {
+                let _ = traffic.record_failure(&account);
+                match traffic.cached_snapshot_after_failure(&account)? {
+                    Some(snapshot) => Ok(AccountQueryState::Stale {
+                        snapshot,
+                        last_error: error.to_string(),
+                    }),
+                    None => Ok(AccountQueryState::Failed {
+                        error: error.to_string(),
+                    }),
+                }
+            }
+        }
+    }
+
+    pub async fn test_connection(&self, query_url: String) -> Result<(), ServiceError> {
+        let traffic = {
+            let inner = self.lock_inner()?;
+            inner.traffic.clone()
+        };
+        traffic
+            .test_just_my_socks_url(SecretString::from(query_url))
+            .await?;
+        Ok(())
+    }
+
+    fn state_from_config(
+        &self,
+        config: &AppConfig,
+        traffic: &TrafficService,
+    ) -> Result<AppState, ServiceError> {
+        let selected_account = config.accounts.first();
+        let account_state = match selected_account {
+            Some(account) => match traffic.cached_snapshot(account)? {
+                Some(snapshot) => AccountQueryState::Available(snapshot),
+                None => AccountQueryState::NeverFetched,
+            },
+            None => AccountQueryState::NeverFetched,
+        };
+
+        Ok(AppState {
+            account: account_state,
+            selected_account: selected_account.cloned(),
+            general_settings: config.general.clone(),
+            notification_settings: config.notifications.clone(),
+            settings: self.settings_view_state(config),
+            status_message: String::new(),
+        })
+    }
+
+    fn settings_view_state(&self, config: &AppConfig) -> SettingsViewState {
+        let account = config.accounts.first();
+        let account_name = account
+            .map(|account| account.name.clone())
+            .unwrap_or_else(|| "Just My Socks".to_string());
+        let query_url = account
+            .and_then(|account| {
+                self.credentials
+                    .load_query_url(&account.credential_key)
+                    .ok()
+            })
+            .map(|secret| secret.expose_secret().to_string())
+            .unwrap_or_default();
+
+        SettingsViewState {
+            account_name,
+            just_my_socks_query_url: query_url,
+            query_url_revealed: false,
+        }
+    }
+
+    fn lock_inner(&self) -> Result<std::sync::MutexGuard<'_, ServiceInner>, ServiceError> {
+        self.inner.lock().map_err(|_| {
+            ServiceError::Config(ConfigError::Migration(
+                "application service lock poisoned".to_string(),
+            ))
+        })
+    }
+}
+
+fn build_traffic_service(
+    cache_path: std::path::PathBuf,
+    credentials: Arc<dyn CredentialStore + Send + Sync>,
+    request_timeout_seconds: u32,
+) -> Result<TrafficService, TrafficServiceError> {
+    let timeout_seconds = u64::from(request_timeout_seconds.max(1));
+    let client = build_http_client(Duration::from_secs(timeout_seconds))?;
+    let mut registry = ProviderRegistry::new();
+    registry.register(Arc::new(JustMySocksProvider::new(client)));
+    Ok(TrafficService::new(
+        registry,
+        CacheStore::new(cache_path),
+        credentials,
+    ))
+}
+
+fn apply_general_settings(general: &mut GeneralSettings, update: &SettingsUpdate) {
+    general.auto_refresh_enabled = update.auto_refresh_enabled;
+    general.refresh_interval_minutes = update.refresh_interval_minutes.max(1);
+    general.request_timeout_seconds = update.request_timeout_seconds.max(1);
+    general.traffic_unit = update.traffic_unit;
+    general.start_with_windows = update.start_with_windows;
+    general.start_minimized = update.start_minimized;
+    general.close_to_tray = update.close_to_tray;
+    general.theme = match update.theme_index {
+        1 => crate::domain::ThemeMode::Light,
+        2 => crate::domain::ThemeMode::Dark,
+        _ => crate::domain::ThemeMode::System,
+    };
+}
+
+fn apply_notification_settings(notifications: &mut NotificationSettings, update: &SettingsUpdate) {
+    notifications.enabled = update.notifications_enabled;
+    notifications.low_remaining_percent = update.low_remaining_percent.min(100);
+    notifications.notify_after_consecutive_failures =
+        update.notify_after_consecutive_failures.max(1);
+}
+
+fn ensure_primary_account(config: &mut AppConfig, account_name: String) -> Uuid {
+    if let Some(account) = config.accounts.first_mut() {
+        account.name = sanitized_account_name(account_name);
+        account.enabled = true;
+        account.provider = ProviderKind::JustMySocks;
+        return account.id;
+    }
+
+    let account_id = Uuid::new_v4();
+    config.accounts.push(SubscriptionAccount {
+        id: account_id,
+        name: sanitized_account_name(account_name),
+        provider: ProviderKind::JustMySocks,
+        enabled: true,
+        credential_key: credential_key_for_account(account_id),
+        refresh_interval_minutes: None,
+    });
+    account_id
+}
+
+fn sanitized_account_name(account_name: String) -> String {
+    let trimmed = account_name.trim();
+    if trimmed.is_empty() {
+        "Just My Socks".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::infrastructure::credential_store::MemoryCredentialStore;
+
+    #[test]
+    fn settings_save_and_restart_loads_account_metadata_and_secret() {
+        let roaming = TempDir::new().expect("roaming dir");
+        let local = TempDir::new().expect("local dir");
+        let paths = AppPaths::from_roots(roaming.path(), local.path());
+        let credentials = Arc::new(MemoryCredentialStore::default());
+        let service = ApplicationService::new(paths.clone(), credentials.clone()).expect("service");
+
+        service
+            .save_settings(SettingsUpdate {
+                account_name: "Main JMS".to_string(),
+                just_my_socks_query_url: "https://example.test/path?token=secret".to_string(),
+                auto_refresh_enabled: false,
+                refresh_interval_minutes: 30,
+                request_timeout_seconds: 9,
+                traffic_unit: TrafficUnit::Binary,
+                start_with_windows: true,
+                start_minimized: false,
+                close_to_tray: true,
+                theme_index: 2,
+                notifications_enabled: false,
+                low_remaining_percent: 15,
+                notify_after_consecutive_failures: 4,
+            })
+            .expect("save settings");
+
+        let restarted = ApplicationService::new(paths, credentials).expect("restart service");
+        let state = restarted.app_state().expect("state");
+
+        assert_eq!(state.settings.account_name, "Main JMS");
+        assert_eq!(
+            state.settings.just_my_socks_query_url,
+            "https://example.test/path?token=secret"
+        );
+        assert_eq!(state.general_settings.refresh_interval_minutes, 30);
+        assert_eq!(state.general_settings.traffic_unit, TrafficUnit::Binary);
+        assert_eq!(state.notification_settings.low_remaining_percent, 15);
+    }
+}

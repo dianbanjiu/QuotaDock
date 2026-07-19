@@ -1,9 +1,16 @@
 use slint::ComponentHandle;
+use std::sync::Arc;
 use tracing::{error, info};
 
 use crate::error::AppError;
+#[cfg(not(windows))]
+use crate::infrastructure::credential_store::MemoryCredentialStore;
+#[cfg(windows)]
+use crate::infrastructure::credential_store::WindowsCredentialStore;
 use crate::infrastructure::logger;
 use crate::infrastructure::windows::single_instance::{InstanceState, SingleInstance};
+use crate::presentation::AppController;
+use crate::services::ApplicationService;
 
 slint::include_modules!();
 
@@ -27,9 +34,11 @@ pub fn run() -> Result<(), AppError> {
 
     let window = MainWindow::new()?;
     let tray = AppTray::new()?;
+    let controller = create_controller(&window)?;
 
-    configure_window(&window);
+    configure_window(&window, &controller);
     configure_tray(&window, &tray);
+    controller.initialize_ui();
 
     tray.show()?;
     info!("tray icon created; entering Slint event loop");
@@ -39,7 +48,17 @@ pub fn run() -> Result<(), AppError> {
     Ok(())
 }
 
-fn configure_window(window: &MainWindow) {
+fn create_controller(window: &MainWindow) -> Result<AppController, AppError> {
+    #[cfg(windows)]
+    let credentials = Arc::new(WindowsCredentialStore::new());
+    #[cfg(not(windows))]
+    let credentials = Arc::new(MemoryCredentialStore::default());
+
+    let service = Arc::new(ApplicationService::from_env(credentials)?);
+    Ok(AppController::new(service, window.as_weak())?)
+}
+
+fn configure_window(window: &MainWindow, controller: &AppController) {
     window.window().on_close_requested(|| {
         info!("main window close requested; hiding to tray");
         slint::CloseRequestResponse::HideWindow
@@ -48,6 +67,26 @@ fn configure_window(window: &MainWindow) {
     let window_weak = window.as_weak();
     window.on_hide_requested(move || {
         hide_window(&window_weak);
+    });
+
+    let controller_clone = controller.clone();
+    window.on_refresh_requested(move || {
+        controller_clone.refresh_now();
+    });
+
+    let controller_clone = controller.clone();
+    window.on_save_settings_requested(move || {
+        controller_clone.save_settings_from_ui();
+    });
+
+    let controller_clone = controller.clone();
+    window.on_test_connection_requested(move || {
+        controller_clone.test_connection_from_ui();
+    });
+
+    let controller_clone = controller.clone();
+    window.on_toggle_query_url_requested(move || {
+        controller_clone.toggle_query_url_revealed();
     });
 }
 

@@ -23,8 +23,13 @@ The current implementation provides:
 - Atomic config/cache writes with temporary files and `.bak` backups.
 - Configuration defaults, versioning, and migration framework.
 - Windows Credential Manager backed query URL storage behind a `CredentialStore` abstraction.
+- Presentation-layer application state and ViewModel mapping for overview and settings screens.
+- Centralized traffic byte and ratio formatting for decimal GB and binary GiB display.
+- Overview screen fields for account, provider, traffic totals, ratios, reset estimate, last success time, query state, and manual refresh.
+- Settings screen for account metadata, Just My Socks query URL entry, connection testing, refresh/display/startup/window/notification preferences, and URL show/hide behavior.
+- Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
 
-Refresh scheduling and alerts are intentionally left for later phases.
+Automatic refresh scheduling, alerts, and Windows startup integration are intentionally left for later phases.
 
 ## Build
 

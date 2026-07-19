@@ -52,6 +52,7 @@ export component AccountEditorPage inherits Rectangle {
             font-size: 25px;
             font-weight: 700;
             color: Theme.text-primary;
+            overflow: elide;
         }
 
         editor-scroll := ScrollView {
@@ -87,6 +88,7 @@ export component AccountEditorPage inherits Rectangle {
                     height: root.name-error != "" ? 18px : 0px;
                     font-size: 12px;
                     color: Theme.error-accent;
+                    overflow: elide;
                 }
 
                 ProviderForm {
@@ -120,10 +122,10 @@ export component AccountEditorPage inherits Rectangle {
                     VerticalBox {
                         padding: 14px;
                         spacing: 5px;
-                        Text { text: root.test-status; font-weight: 700; color: Theme.text-primary; }
-                        Text { visible: root.test-total != ""; text: Strings.traffic-total + ": " + root.test-total; color: Theme.text-secondary; }
-                        Text { visible: root.test-used != ""; text: Strings.traffic-used + ": " + root.test-used; color: Theme.text-secondary; }
-                        Text { visible: root.test-remaining != ""; text: Strings.traffic-remaining + ": " + root.test-remaining; color: Theme.text-secondary; }
+                        Text { text: root.test-status; font-weight: 700; color: Theme.text-primary; overflow: elide; }
+                        Text { visible: root.test-total != ""; text: Strings.traffic-total + ": " + root.test-total; color: Theme.text-secondary; overflow: elide; }
+                        Text { visible: root.test-used != ""; text: Strings.traffic-used + ": " + root.test-used; color: Theme.text-secondary; overflow: elide; }
+                        Text { visible: root.test-remaining != ""; text: Strings.traffic-remaining + ": " + root.test-remaining; color: Theme.text-secondary; overflow: elide; }
                     }
                 }
 

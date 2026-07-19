@@ -29,6 +29,7 @@ export component ProviderForm inherits VerticalBox {
                 width: parent.width - 20px;
                 vertical-alignment: center;
                 color: Theme.text-secondary;
+                overflow: elide;
             }
         }
 
@@ -58,5 +59,6 @@ export component ProviderForm inherits VerticalBox {
         height: root.query-url-error != "" ? 18px : 0px;
         font-size: 12px;
         color: Theme.error-accent;
+        overflow: elide;
     }
 }

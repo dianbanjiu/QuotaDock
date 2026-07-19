@@ -17,7 +17,7 @@ export component SettingRow inherits Rectangle {
 
         VerticalBox {
             spacing: 2px;
-            Text { text: root.label; color: Theme.text-primary; font-size: 13px; }
+            Text { text: root.label; color: Theme.text-primary; font-size: 13px; overflow: elide; }
             Text { text: root.description; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
         }
         Rectangle { horizontal-stretch: 1; }
@@ -46,7 +46,7 @@ export component NumericSettingRow inherits Rectangle {
 
         VerticalBox {
             spacing: 2px;
-            Text { text: root.label; color: Theme.text-primary; font-size: 13px; }
+            Text { text: root.label; color: Theme.text-primary; font-size: 13px; overflow: elide; }
             Text { text: root.description; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
         }
         Rectangle { horizontal-stretch: 1; }
@@ -57,7 +57,7 @@ export component NumericSettingRow inherits Rectangle {
             max-width: 92px;
             accepted => { root.committed(); }
         }
-        Text { text: root.suffix; color: Theme.text-secondary; vertical-alignment: center; min-width: 30px; }
+        Text { text: root.suffix; color: Theme.text-secondary; vertical-alignment: center; min-width: 30px; overflow: elide; }
         Button {
             text: Strings.apply;
             enabled: root.control-enabled;

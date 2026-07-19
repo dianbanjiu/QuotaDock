@@ -22,12 +22,14 @@ export component PageHeader inherits Rectangle {
                 font-size: 25px;
                 font-weight: 700;
                 color: Theme.text-primary;
+                overflow: elide;
             }
 
             Text {
                 text: root.subtitle;
                 font-size: 13px;
                 color: Theme.text-secondary;
+                overflow: elide;
             }
         }
 

@@ -26,7 +26,7 @@ export component ConfirmationDialog inherits Rectangle {
             padding: 22px;
             spacing: 14px;
 
-            Text { text: root.title; font-size: 19px; font-weight: 700; color: Theme.text-primary; }
+            Text { text: root.title; font-size: 19px; font-weight: 700; color: Theme.text-primary; overflow: elide; }
             Text {
                 text: root.message;
                 wrap: word-wrap;

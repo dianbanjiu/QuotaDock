@@ -1,26 +1,47 @@
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
 
-component NavigationItem inherits Rectangle {
+component NavigationItem inherits FocusScope {
     in property <string> title;
     in property <bool> selected;
     callback activated();
 
     height: 42px;
-    border-radius: 5px;
-    background: root.selected ? Theme.navigation-selected : #00000000;
-
-    Text {
-        text: root.title;
-        color: Theme.text-on-dark;
-        font-size: 14px;
-        vertical-alignment: center;
-        x: 14px;
-        width: parent.width - 28px;
+    focus-on-click: true;
+    focus-on-tab-navigation: true;
+    accessible-role: button;
+    accessible-label: root.title;
+    key-pressed(event) => {
+        if event.text == Key.Return || event.text == Key.Space {
+            root.activated();
+            accept
+        } else {
+            reject
+        }
     }
 
-    TouchArea {
-        clicked => { root.activated(); }
+    Rectangle {
+        border-radius: 5px;
+        border-width: root.has-focus ? 1px : 0px;
+        border-color: Theme.text-on-dark;
+        background: root.selected ? Theme.navigation-selected : root.has-focus ? #ffffff18 : #00000000;
+
+        Text {
+            text: root.title;
+            color: Theme.text-on-dark;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+            x: 14px;
+            width: parent.width - 28px;
+        }
+
+        TouchArea {
+            clicked => {
+                root.focus();
+                root.activated();
+            }
+        }
     }
 }
 

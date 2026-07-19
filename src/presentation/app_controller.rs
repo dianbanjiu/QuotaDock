@@ -1187,4 +1187,26 @@ mod tests {
             "總覽"
         );
     }
+
+    #[test]
+    fn declarative_ui_keeps_responsive_keyboard_and_scroll_contracts() {
+        let app_window = include_str!("../../ui/app-window.slint");
+        let navigation = include_str!("../../ui/components/side-navigation.slint");
+        let overview = include_str!("../../ui/pages/overview-page.slint");
+        let details = include_str!("../../ui/pages/account-details-page.slint");
+        let editor = include_str!("../../ui/pages/account-editor-page.slint");
+        let settings = include_str!("../../ui/pages/settings-page.slint");
+
+        assert!(app_window.contains("min-width: 600px"));
+        assert!(app_window.contains("root.width < 760px"));
+        assert!(!app_window.contains("Timer"));
+        assert!(navigation.contains("inherits FocusScope"));
+        assert!(navigation.contains("focus-on-tab-navigation: true"));
+        assert!(navigation.contains("Key.Return"));
+        assert!(navigation.contains("Key.Space"));
+        assert!(navigation.contains("accessible-role: button"));
+        for scrollable_page in [overview, details, editor, settings] {
+            assert!(scrollable_page.contains("ScrollView"));
+        }
+    }
 }

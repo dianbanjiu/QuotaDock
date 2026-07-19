@@ -15,7 +15,7 @@ export component MainWindow inherits Window {
     title: "QuotaDock";
     preferred-width: 880px;
     preferred-height: 640px;
-    min-width: 680px;
+    min-width: 600px;
     min-height: 500px;
     background: Theme.window-background;
     in-out property <int> active-theme-mode: 0;
@@ -84,7 +84,7 @@ export component MainWindow inherits Window {
 
         SideNavigation {
             visible: root.current-page != 3;
-            width: root.current-page == 3 ? 0px : 156px;
+            width: root.current-page == 3 ? 0px : 144px;
             current-page: root.current-page;
             overview-requested => { root.current-page = 0; }
             settings-requested => { root.current-page = 1; }
@@ -96,10 +96,10 @@ export component MainWindow inherits Window {
 
             overview := OverviewPage {
                 visible: root.current-page == 0;
-                x: 24px;
-                y: 22px;
-                width: parent.width - 48px;
-                height: parent.height - 44px;
+                x: root.width < 760px ? 16px : 24px;
+                y: root.height < 560px ? 14px : 22px;
+                width: parent.width - 2 * self.x;
+                height: parent.height - 2 * self.y;
                 accounts: root.overview-accounts;
                 status-message: root.status-message;
                 add-account-requested => { root.add-account-requested(); }
@@ -117,10 +117,10 @@ export component MainWindow inherits Window {
 
             AccountDetailsPage {
                 visible: root.current-page == 2 && root.details-has-account;
-                x: 24px;
-                y: 22px;
-                width: parent.width - 48px;
-                height: parent.height - 44px;
+                x: root.width < 760px ? 16px : 24px;
+                y: root.height < 560px ? 14px : 22px;
+                width: parent.width - 2 * self.x;
+                height: parent.height - 2 * self.y;
                 account: root.details-account;
                 status-message: root.status-message;
                 back-requested => { root.navigate-overview-requested(); }
@@ -130,10 +130,10 @@ export component MainWindow inherits Window {
 
             AccountEditorPage {
                 visible: root.current-page == 3;
-                x: 24px;
-                y: 22px;
-                width: parent.width - 48px;
-                height: parent.height - 44px;
+                x: root.width < 760px ? 16px : 24px;
+                y: root.height < 560px ? 14px : 22px;
+                width: parent.width - 2 * self.x;
+                height: parent.height - 2 * self.y;
                 mode <=> root.editor-mode;
                 account-id <=> root.editor-account-id;
                 provider-index <=> root.editor-provider-index;
@@ -157,10 +157,10 @@ export component MainWindow inherits Window {
 
             SettingsPage {
                 visible: root.current-page == 1;
-                x: 24px;
-                y: 22px;
-                width: parent.width - 48px;
-                height: parent.height - 44px;
+                x: root.width < 760px ? 16px : 24px;
+                y: root.height < 560px ? 14px : 22px;
+                width: parent.width - 2 * self.x;
+                height: parent.height - 2 * self.y;
                 auto-refresh-enabled <=> root.settings-auto-refresh-enabled;
                 refresh-interval <=> root.settings-refresh-interval;
                 request-timeout <=> root.settings-request-timeout;

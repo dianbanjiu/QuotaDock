@@ -35,6 +35,7 @@ The current implementation provides:
 - Automatic migration from the legacy single-account configuration shape to the versioned account array, preserving the credential key.
 - Categorized Settings screen for refresh, timeout, appearance, notification, window, and startup preferences; changes apply immediately and persist asynchronously without a page-wide Save button.
 - Centralized Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`), and English (`en`) translations with immediate window, tray, status, validation, and notification updates; configuration stores only the locale code and unknown locales fall back to English.
+- Responsive layouts support a 600×500 minimum window, elide long account and status text, retain scrolling for account lists and forms, and expose keyboard-focusable side navigation in the normal Tab order.
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
 - Single-threaded Tokio refresh scheduler with command-driven manual refresh, automatic refresh, pause/resume, settings reload, and shutdown.
 - Refresh deduplication per account, with cached snapshots preserved after failed refreshes.
@@ -119,13 +120,13 @@ To add another provider:
 
 Measured on Windows on 2026-07-19 using `target\release\quota-dock.exe` with temporary `APPDATA` and `LOCALAPPDATA`, no configured account:
 
-- Executable size: 11,392,512 bytes.
+- Executable size: 11,755,008 bytes.
 - Installer size: 6,955,607 bytes.
 - Idle CPU over a 5 second sample after a 5 second warm-up: 0.000% of one core.
-- Working set: 114.17 MB.
-- Private memory: 119.08 MB.
-- Threads: 25.
-- Handles: 368.
+- Working set: 90.80 MB.
+- Private memory: 79.87 MB.
+- Threads: 15.
+- Handles: 309.
 - TCP connections after the 10 second idle sample: 0.
 - Runtime files written during startup sample: `config.json` only.
 

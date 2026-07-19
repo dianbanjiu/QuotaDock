@@ -3,6 +3,7 @@ import { AccountCard, AccountCardData } from "../components/account-card.slint";
 import { EmptyState } from "../components/empty-state.slint";
 import { PageHeader } from "../components/page-header.slint";
 import { Strings } from "../i18n/strings.slint";
+import { Theme } from "../theme/tokens.slint";
 
 export component OverviewPage inherits Rectangle {
     in property <[AccountCardData]> accounts;
@@ -62,7 +63,7 @@ export component OverviewPage inherits Rectangle {
             text: root.status-message;
             height: 20px;
             font-size: 12px;
-            color: #596873;
+            color: Theme.text-secondary;
             overflow: elide;
         }
     }

@@ -4,8 +4,8 @@ use quota_dock::app::{AccountCardData, MainWindow, Strings, TooltipState};
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel,
 };
-use slint::platform::{Platform, PlatformError, WindowAdapter};
-use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel};
+use slint::platform::{Platform, PlatformError, WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel};
 
 const HEIGHT: u32 = 500;
 
@@ -46,7 +46,7 @@ impl TargetPixel for RgbPixel {
 }
 
 #[test]
-fn account_card_renders_at_all_acceptance_widths_without_clipping_or_scrollbar() {
+fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
     slint::platform::set_platform(Box::new(TestPlatform)).expect("install software platform");
     let software_window = SOFTWARE_WINDOW.with(Rc::clone);
     software_window.set_size(PhysicalSize::new(760, HEIGHT));
@@ -140,6 +140,66 @@ fn account_card_renders_at_all_acceptance_widths_without_clipping_or_scrollbar()
     tooltip.invoke_hide();
     assert!(!tooltip.get_visible());
     assert!(!tooltip.get_pending());
+
+    // Settings controls stay compact and centered for every acceptance width and locale.
+    window.set_current_page(1);
+    window.set_status_message("Account updated".into());
+    window.set_settings_error_message("".into());
+    for locale_index in 0..=2 {
+        window.global::<Strings>().set_locale_index(locale_index);
+        for width in [760, 950, 1200] {
+            software_window.set_size(PhysicalSize::new(width, HEIGHT));
+            window.window().set_size(PhysicalSize::new(width, HEIGHT));
+            let pixels = render(&software_window, width);
+            let page_inset = if width < 900 { 24 } else { 32 };
+            let section_right = width - page_inset;
+            let input_left = section_right - 22 - 140;
+
+            let section_rows: Vec<_> = (130..160)
+                .map(|y| {
+                    (
+                        y,
+                        light_pixels_in_row(&pixels, width, y, page_inset + 2, section_right - 2),
+                    )
+                })
+                .collect();
+            assert!(
+                section_rows
+                    .iter()
+                    .any(|(_, count)| { *count > (section_right - page_inset - 20) as usize }),
+                "section rows: {section_rows:?}"
+            );
+            let compact_control =
+                non_surface_pixels(&pixels, width, input_left, 258, input_left + 84, 294);
+            let row_padding =
+                non_surface_pixels(&pixels, width, input_left, 242, input_left + 84, 256);
+            assert!(
+                compact_control > 200,
+                "compact control: {compact_control}; row padding: {row_padding}"
+            );
+            assert!(row_padding < 20, "row padding: {row_padding}");
+        }
+    }
+
+    // Save failures use the header feedback area; unrelated global status does not occupy a row.
+    software_window.set_size(PhysicalSize::new(760, HEIGHT));
+    window.window().set_size(PhysicalSize::new(760, HEIGHT));
+    window.set_settings_error_message("Settings save failed".into());
+    let pixels = render(&software_window, 760);
+    assert!(red_pixels(&pixels, 760, 400, 86, 736, 124) > 10);
+
+    // A large wheel delta reaches the final Startup card and leaves its bottom padding visible.
+    window.set_settings_error_message("".into());
+    software_window
+        .window()
+        .dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(380.0, 300.0),
+            delta_x: 0.0,
+            delta_y: -2_000.0,
+        });
+    let pixels = render(&software_window, 760);
+    assert!(light_pixels_in_row(&pixels, 760, 450, 26, 734) > 650);
+    assert!(light_pixels_in_row(&pixels, 760, 470, 26, 734) < 50);
 }
 
 fn sample_account() -> AccountCardData {
@@ -209,6 +269,23 @@ fn dark_pixels(
 ) -> usize {
     region(pixels, width, start_x, start_y, end_x, end_y)
         .filter(|pixel| pixel.red < 120 && pixel.green < 120 && pixel.blue < 120)
+        .count()
+}
+
+fn red_pixels(
+    pixels: &[RgbPixel],
+    width: u32,
+    start_x: u32,
+    start_y: u32,
+    end_x: u32,
+    end_y: u32,
+) -> usize {
+    region(pixels, width, start_x, start_y, end_x, end_y)
+        .filter(|pixel| {
+            pixel.red > 120
+                && u16::from(pixel.red) > u16::from(pixel.green) + 35
+                && u16::from(pixel.red) > u16::from(pixel.blue) + 35
+        })
         .count()
 }
 

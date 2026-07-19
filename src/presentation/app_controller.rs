@@ -337,6 +337,7 @@ impl AppController {
                 if let Some(state) = state {
                     apply_settings_to_window(&window, &state);
                 }
+                apply_settings_feedback_to_window(&window, false, &message);
                 self.set_status_message(message);
                 return;
             }
@@ -350,14 +351,14 @@ impl AppController {
                 state.notification_settings.clone(),
             );
             apply_settings_update_to_state(&mut state, &update);
-            state.status_message = translate(update.locale, Key::StatusSavingChanges).to_string();
+            state.status_message.clear();
             invoke_state_sync(&self.inner, state.clone());
             previous
         };
         if let Ok(mut pending) = self.inner.pending_settings_state.lock() {
             *pending = Some(previous);
         }
-        window.set_settings_is_saving(true);
+        apply_settings_feedback_to_window(&window, true, "");
         self.inner.scheduler.save_settings(update);
     }
 
@@ -456,10 +457,9 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
             if let Ok(mut pending) = inner.pending_settings_state.lock() {
                 *pending = None;
             }
-            state.status_message =
-                translate(state.general_settings.locale, Key::StatusSaved).to_string();
+            state.status_message.clear();
             replace_state_inner(inner, state);
-            invoke_settings_saving(inner, false);
+            invoke_settings_feedback(inner, false, String::new());
         }
         RefreshSchedulerEvent::SettingsSaveFinished(Err(error)) => {
             let previous = inner
@@ -467,25 +467,24 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
                 .lock()
                 .ok()
                 .and_then(|mut pending| pending.take());
-            if let Some((general, notifications)) = previous {
+            let error_message = if let Some((general, notifications)) = previous {
+                let message = prefixed_error(general.locale, Key::ErrorSettingsSave, &error);
                 let state = inner.state.lock().ok().map(|mut state| {
-                    let previous_locale = general.locale;
                     state.general_settings = general;
                     state.notification_settings = notifications;
-                    state.status_message =
-                        prefixed_error(previous_locale, Key::ErrorSettingsSave, &error);
+                    state.status_message = message.clone();
                     state.clone()
                 });
                 if let Some(state) = state {
                     invoke_state_sync(inner, state);
                 }
+                message
             } else {
-                set_status_message_inner(
-                    inner,
-                    prefixed_error(locale, Key::ErrorSettingsSave, &error),
-                );
-            }
-            invoke_settings_saving(inner, false);
+                let message = prefixed_error(locale, Key::ErrorSettingsSave, &error);
+                set_status_message_inner(inner, message.clone());
+                message
+            };
+            invoke_settings_feedback(inner, false, error_message);
         }
         RefreshSchedulerEvent::StartupChangeFinished(Ok(mut state)) => {
             state.status_message = if state.general_settings.start_with_windows {
@@ -717,15 +716,20 @@ fn invoke_show_overview(inner: &AppControllerInner) {
     }
 }
 
-fn invoke_settings_saving(inner: &AppControllerInner, is_saving: bool) {
+fn invoke_settings_feedback(inner: &AppControllerInner, is_saving: bool, error_message: String) {
     let ui = inner.ui.clone();
     if let Err(error) = slint::invoke_from_event_loop(move || {
         if let Some(window) = ui.upgrade() {
-            window.set_settings_is_saving(is_saving);
+            apply_settings_feedback_to_window(&window, is_saving, &error_message);
         }
     }) {
-        tracing::error!(?error, "failed to queue settings persistence state");
+        tracing::error!(?error, "failed to queue settings persistence feedback");
     }
+}
+
+fn apply_settings_feedback_to_window(window: &MainWindow, is_saving: bool, error_message: &str) {
+    window.set_settings_is_saving(is_saving);
+    window.set_settings_error_message(error_message.into());
 }
 
 fn apply_state_to_window(window: &MainWindow, state: &AppState, global_refreshing: bool) {
@@ -1123,6 +1127,15 @@ mod tests {
             window.get_status_message().as_str(),
             "Connection test succeeded"
         );
+        apply_settings_feedback_to_window(&window, false, "Settings save failed");
+        assert_eq!(
+            window.get_settings_error_message().as_str(),
+            "Settings save failed"
+        );
+        assert!(!window.get_settings_is_saving());
+        apply_settings_feedback_to_window(&window, true, "");
+        assert!(window.get_settings_is_saving());
+        assert!(window.get_settings_error_message().is_empty());
         let account_id = uuid::Uuid::new_v4();
         let draft = AccountDraft {
             account_id: Some(account_id),
@@ -1277,10 +1290,35 @@ mod tests {
         assert!(editor.contains("delete-requested(string, string)"));
         assert!(settings.contains("SettingsSection"));
         assert!(settings.contains("Strings.settings-automatic"));
+        assert!(settings.contains("error-message"));
+        assert!(!settings.contains("status-message"));
+        assert!(!settings.contains("VerticalBox"));
+        assert_eq!(settings.matches("description:").count(), 3);
+        assert_eq!(settings.matches("show-divider: false").count(), 4);
+        for removed_description in [
+            "auto-refresh-description",
+            "request-timeout-description",
+            "close-to-tray-description",
+            "start-minimized-description",
+            "theme-description",
+            "traffic-unit-description",
+            "language-description",
+            "enable-notifications-description",
+            "critical-threshold-description",
+            "start-with-windows-description",
+        ] {
+            assert!(!settings.contains(removed_description));
+        }
         assert!(!settings.contains("PageHeader"));
         assert!(settings_section.contains("@children"));
+        assert!(settings_section.contains("Theme.settings-section-padding"));
         assert!(setting_row.contains("Switch"));
         assert!(setting_row.contains("ComboBox"));
+        assert!(setting_row.contains("cross-axis-alignment: center"));
+        assert!(setting_row.contains("Theme.setting-row-height"));
+        assert!(setting_row.contains("Theme.control-height-md"));
+        assert!(setting_row.contains("Theme.settings-number-width"));
+        assert!(setting_row.contains("font-size: Theme.font-size-body"));
         for ui_source in [
             app_window,
             navigation,

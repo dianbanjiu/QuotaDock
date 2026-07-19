@@ -1,4 +1,4 @@
-import { ScrollView, VerticalBox } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { ChoiceSettingRow, NumericSettingRow, ToggleSettingRow } from "../components/setting-row.slint";
 import { SettingsSection } from "../components/settings-section.slint";
 import { Theme } from "../theme/tokens.slint";
@@ -19,7 +19,7 @@ export component SettingsPage inherits Rectangle {
     in-out property <string> critical-threshold;
     in-out property <string> failure-threshold;
     in property <bool> is-saving;
-    in property <string> status-message;
+    in property <string> error-message;
 
     callback immediate-change-requested();
     callback numeric-change-requested();
@@ -41,10 +41,17 @@ export component SettingsPage inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             Text {
-                text: root.is-saving ? Strings.settings-saving : Strings.settings-automatic;
-                font-size: Theme.caption-font-size;
-                color: root.is-saving ? Theme.normal-accent : Theme.text-secondary;
+                max-width: parent.width * 0.55;
+                text: root.error-message != ""
+                    ? root.error-message
+                    : root.is-saving ? Strings.settings-saving : Strings.settings-automatic;
+                font-size: Theme.font-size-caption;
+                color: root.error-message != ""
+                    ? Theme.error-accent
+                    : root.is-saving ? Theme.accent : Theme.text-secondary;
+                horizontal-alignment: right;
                 vertical-alignment: center;
+                overflow: elide;
             }
         }
 
@@ -53,18 +60,18 @@ export component SettingsPage inherits Rectangle {
             viewport-width: self.width;
             viewport-height: max(self.visible-height, settings-content.preferred-height);
 
-            settings-content := VerticalBox {
+            settings-content := VerticalLayout {
                 width: settings-scroll.visible-width;
                 height: settings-scroll.viewport-height;
+                alignment: start;
                 spacing: Theme.card-gap;
-                padding-bottom: 16px;
+                padding-bottom: Theme.spacing-lg;
 
                 SettingsSection {
                     title: Strings.general;
 
                     ToggleSettingRow {
                         label: Strings.auto-refresh;
-                        description: Strings.auto-refresh-description;
                         value <=> root.auto-refresh-enabled;
                         control-enabled: !root.is-saving;
                         committed => { root.immediate-change-requested(); }
@@ -79,7 +86,6 @@ export component SettingsPage inherits Rectangle {
                     }
                     NumericSettingRow {
                         label: Strings.request-timeout;
-                        description: Strings.request-timeout-description;
                         value <=> root.request-timeout;
                         suffix: Strings.seconds-suffix;
                         control-enabled: !root.is-saving;
@@ -87,14 +93,13 @@ export component SettingsPage inherits Rectangle {
                     }
                     ToggleSettingRow {
                         label: Strings.close-to-tray;
-                        description: Strings.close-to-tray-description;
                         value <=> root.close-to-tray;
                         control-enabled: !root.is-saving;
                         committed => { root.immediate-change-requested(); }
                     }
                     ToggleSettingRow {
                         label: Strings.start-minimized;
-                        description: Strings.start-minimized-description;
+                        show-divider: false;
                         value <=> root.start-minimized;
                         control-enabled: !root.is-saving;
                         committed => { root.immediate-change-requested(); }
@@ -106,7 +111,6 @@ export component SettingsPage inherits Rectangle {
 
                     ChoiceSettingRow {
                         label: Strings.theme;
-                        description: Strings.theme-description;
                         options: [Strings.theme-system, Strings.theme-light, Strings.theme-dark];
                         current-index <=> root.theme-index;
                         control-enabled: !root.is-saving;
@@ -114,7 +118,6 @@ export component SettingsPage inherits Rectangle {
                     }
                     ChoiceSettingRow {
                         label: Strings.traffic-unit;
-                        description: Strings.traffic-unit-description;
                         options: [Strings.unit-decimal, Strings.unit-binary];
                         current-index <=> root.traffic-unit-index;
                         control-enabled: !root.is-saving;
@@ -122,7 +125,8 @@ export component SettingsPage inherits Rectangle {
                     }
                     ChoiceSettingRow {
                         label: Strings.language;
-                        description: Strings.language-description;
+                        show-divider: false;
+                        control-width: Theme.settings-language-width;
                         options: [Strings.language-zh-cn, Strings.language-zh-tw, Strings.language-en];
                         current-index <=> root.locale-index;
                         control-enabled: !root.is-saving;
@@ -135,7 +139,6 @@ export component SettingsPage inherits Rectangle {
 
                     ToggleSettingRow {
                         label: Strings.enable-notifications;
-                        description: Strings.enable-notifications-description;
                         value <=> root.notifications-enabled;
                         control-enabled: !root.is-saving;
                         committed => { root.immediate-change-requested(); }
@@ -150,7 +153,6 @@ export component SettingsPage inherits Rectangle {
                     }
                     NumericSettingRow {
                         label: Strings.critical-threshold;
-                        description: Strings.critical-threshold-description;
                         value <=> root.critical-threshold;
                         suffix: "%";
                         control-enabled: !root.is-saving;
@@ -158,6 +160,7 @@ export component SettingsPage inherits Rectangle {
                     }
                     NumericSettingRow {
                         label: Strings.failure-threshold;
+                        show-divider: false;
                         description: Strings.failure-threshold-description;
                         value <=> root.failure-threshold;
                         suffix: Strings.times-suffix;
@@ -171,20 +174,11 @@ export component SettingsPage inherits Rectangle {
 
                     ToggleSettingRow {
                         label: Strings.start-with-windows;
-                        description: Strings.start-with-windows-description;
+                        show-divider: false;
                         value <=> root.start-with-windows;
                         control-enabled: !root.is-saving;
                         committed => { root.immediate-change-requested(); }
                     }
-                }
-
-                Text {
-                    visible: root.status-message != "";
-                    text: root.status-message;
-                    height: 20px;
-                    font-size: Theme.caption-font-size;
-                    color: Theme.text-secondary;
-                    overflow: elide;
                 }
             }
         }

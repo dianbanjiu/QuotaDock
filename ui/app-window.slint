@@ -68,6 +68,7 @@ export component MainWindow inherits Window {
     in-out property <string> settings-critical-threshold: "10";
     in-out property <string> settings-failure-threshold: "3";
     in-out property <bool> settings-is-saving: false;
+    in-out property <string> settings-error-message: "";
     in-out property <string> status-message: "";
 
     callback add-account-requested();
@@ -193,7 +194,7 @@ export component MainWindow inherits Window {
                 critical-threshold <=> root.settings-critical-threshold;
                 failure-threshold <=> root.settings-failure-threshold;
                 is-saving: root.settings-is-saving;
-                status-message: root.status-message;
+                error-message: root.settings-error-message;
                 immediate-change-requested => { root.settings-immediate-change-requested(); }
                 numeric-change-requested => { root.settings-numeric-change-requested(); }
             }

@@ -5,27 +5,37 @@ component SettingCopy inherits VerticalLayout {
     in property <string> label;
     in property <string> description;
 
-    spacing: 2px;
+    horizontal-stretch: 1;
+    spacing: Theme.spacing-xs;
+    alignment: center;
 
     Text {
         text: root.label;
+        height: 20px;
         color: Theme.text-primary;
-        font-size: Theme.body-font-size;
+        font-size: Theme.font-size-body;
+        font-weight: 500;
+        vertical-alignment: center;
         overflow: elide;
     }
     Text {
+        visible: root.description != "";
         text: root.description;
+        height: root.description == "" ? 0px : 16px;
         color: Theme.text-secondary;
-        font-size: Theme.caption-font-size;
+        font-size: Theme.font-size-caption;
+        vertical-alignment: center;
         overflow: elide;
     }
 }
 
 component RowFrame inherits Rectangle {
-    height: 58px;
+    in property <bool> show-divider: true;
+
     background: #00000000;
 
     Rectangle {
+        visible: root.show-divider;
         y: parent.height - 1px;
         width: parent.width;
         height: 1px;
@@ -42,18 +52,31 @@ export component ToggleSettingRow inherits RowFrame {
     in property <bool> control-enabled: true;
     callback committed();
 
+    height: root.description == "" ? Theme.setting-row-height : Theme.setting-row-height-with-description;
+
     HorizontalLayout {
-        spacing: 18px;
+        spacing: Theme.spacing-lg;
+        cross-axis-alignment: center;
 
         SettingCopy {
             label: root.label;
             description: root.description;
         }
-        Rectangle { horizontal-stretch: 1; }
-        Switch {
-            checked <=> root.value;
-            enabled: root.control-enabled;
-            toggled => { root.committed(); }
+
+        Rectangle {
+            width: Theme.settings-control-column-width;
+            height: Theme.control-height-md;
+
+            HorizontalLayout {
+                alignment: end;
+                cross-axis-alignment: center;
+
+                Switch {
+                    checked <=> root.value;
+                    enabled: root.control-enabled;
+                    toggled => { root.committed(); }
+                }
+            }
         }
     }
 }
@@ -64,22 +87,39 @@ export component ChoiceSettingRow inherits RowFrame {
     in property <[string]> options;
     in-out property <int> current-index;
     in property <bool> control-enabled: true;
+    in property <length> control-width: Theme.settings-choice-width;
     callback committed();
 
+    height: root.description == "" ? Theme.setting-row-height : Theme.setting-row-height-with-description;
+
     HorizontalLayout {
-        spacing: 18px;
+        spacing: Theme.spacing-lg;
+        cross-axis-alignment: center;
 
         SettingCopy {
             label: root.label;
             description: root.description;
         }
-        Rectangle { horizontal-stretch: 1; }
-        ComboBox {
-            width: 170px;
-            model: root.options;
-            current-index <=> root.current-index;
-            enabled: root.control-enabled;
-            selected(value) => { root.committed(); }
+
+        Rectangle {
+            width: Theme.settings-control-column-width;
+            height: Theme.control-height-md;
+
+            HorizontalLayout {
+                alignment: end;
+                cross-axis-alignment: center;
+
+                ComboBox {
+                    min-width: root.control-width;
+                    max-width: root.control-width;
+                    min-height: Theme.control-height-md;
+                    max-height: Theme.control-height-md;
+                    model: root.options;
+                    current-index <=> root.current-index;
+                    enabled: root.control-enabled;
+                    selected(value) => { root.committed(); }
+                }
+            }
         }
     }
 }
@@ -92,28 +132,46 @@ export component NumericSettingRow inherits RowFrame {
     in property <bool> control-enabled: true;
     callback committed();
 
+    height: root.description == "" ? Theme.setting-row-height : Theme.setting-row-height-with-description;
+
     HorizontalLayout {
-        spacing: 10px;
+        spacing: Theme.spacing-lg;
+        cross-axis-alignment: center;
 
         SettingCopy {
             label: root.label;
             description: root.description;
         }
-        Rectangle { horizontal-stretch: 1; }
-        LineEdit {
-            width: 80px;
-            text <=> root.value;
-            enabled: root.control-enabled;
-            horizontal-alignment: right;
-            accepted => { root.committed(); }
-        }
-        Text {
-            text: root.suffix;
-            width: 44px;
-            color: Theme.text-secondary;
-            font-size: Theme.caption-font-size;
-            vertical-alignment: center;
-            overflow: elide;
+
+        Rectangle {
+            width: Theme.settings-control-column-width;
+            height: Theme.control-height-md;
+
+            HorizontalLayout {
+                alignment: end;
+                cross-axis-alignment: center;
+                spacing: Theme.spacing-md;
+
+                LineEdit {
+                    min-width: Theme.settings-number-width;
+                    max-width: Theme.settings-number-width;
+                    min-height: Theme.control-height-md;
+                    max-height: Theme.control-height-md;
+                    text <=> root.value;
+                    enabled: root.control-enabled;
+                    font-size: Theme.font-size-body;
+                    horizontal-alignment: right;
+                    accepted => { root.committed(); }
+                }
+                Text {
+                    text: root.suffix;
+                    min-width: 44px;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-size-body;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
         }
     }
 }

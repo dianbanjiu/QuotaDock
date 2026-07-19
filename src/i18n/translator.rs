@@ -128,14 +128,12 @@ pub enum Key {
     StatusUpdatingAccount,
     StatusAutoRefreshDisabled,
     StatusUpdatingStartup,
-    StatusSavingChanges,
     StatusScheduleUpdated,
     StatusAutoRefreshPaused,
     StatusAutoRefreshResumed,
     StatusAccountSaved,
     StatusAccountDeleted,
     StatusAccountUpdated,
-    StatusSaved,
     StatusConnectionSucceeded,
     StatusConnectionSuccessful,
     StatusConnectionFailed,
@@ -546,12 +544,6 @@ entries!(
         "正在更新啟動設定..."
     ),
     (
-        StatusSavingChanges,
-        "Saving changes...",
-        "正在保存更改...",
-        "正在儲存變更..."
-    ),
-    (
         StatusScheduleUpdated,
         "Refresh schedule updated",
         "刷新计划已更新",
@@ -587,7 +579,6 @@ entries!(
         "账号已更新",
         "帳號已更新"
     ),
-    (StatusSaved, "Saved", "已保存", "已儲存"),
     (
         StatusConnectionSucceeded,
         "Connection test succeeded",

@@ -34,7 +34,7 @@ The current implementation provides:
 - Multi-account cards with per-account refresh, details, edit, connection test, enable/disable, and confirmed deletion actions.
 - Transactional account persistence keeps query URLs in Credential Manager and removes an account's credential, cache, and refresh schedule on deletion.
 - Automatic migration from the legacy single-account configuration shape to the versioned account array, preserving the credential key.
-- Grouped Settings cards for refresh, timeout, appearance, notification, window, and startup preferences; compact controls apply changes immediately and persist asynchronously without a page-wide Save button.
+- Grouped Settings cards use compact, vertically centered controls and retain descriptions only for contextual defaults and alert thresholds; changes apply immediately, save failures appear in the page header, and successful saves do not leave persistent status text.
 - Centralized Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`), and English (`en`) translations with immediate window, tray, status, validation, and notification updates; configuration stores only the locale code and unknown locales fall back to English.
 - Responsive layouts support a 760×500 minimum window, elide long account and status text, retain scrolling only when content overflows, and expose keyboard-focusable top navigation and actions in the normal Tab order.
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.

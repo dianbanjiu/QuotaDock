@@ -25,6 +25,12 @@ struct AppControllerInner {
     state: Mutex<AppState>,
     service: Arc<ApplicationService>,
     scheduler: RefreshScheduler,
+    pending_settings_state: Mutex<
+        Option<(
+            crate::domain::GeneralSettings,
+            crate::domain::NotificationSettings,
+        )>,
+    >,
 }
 
 impl AppController {
@@ -49,6 +55,7 @@ impl AppController {
                 tray: tray_weak,
                 state: Mutex::new(state),
                 service: service.clone(),
+                pending_settings_state: Mutex::new(None),
                 scheduler: RefreshScheduler::start(
                     executor,
                     events,
@@ -298,57 +305,42 @@ impl AppController {
         self.inner.scheduler.set_start_with_windows(enabled);
     }
 
-    pub fn save_settings_from_ui(&self) {
+    pub fn apply_settings_from_ui(&self) {
         let Some(window) = self.inner.ui.upgrade() else {
             return;
         };
-
-        let update = SettingsUpdate {
-            account_name: window.get_settings_account_name().to_string(),
-            just_my_socks_query_url: window.get_settings_query_url().to_string(),
-            auto_refresh_enabled: window.get_settings_auto_refresh_enabled(),
-            refresh_interval_minutes: parse_u32(&window.get_settings_refresh_interval(), 60),
-            request_timeout_seconds: parse_u32(&window.get_settings_request_timeout(), 15),
-            traffic_unit: if window.get_settings_traffic_unit_index() == 1 {
-                TrafficUnit::Binary
-            } else {
-                TrafficUnit::Decimal
-            },
-            start_with_windows: window.get_settings_start_with_windows(),
-            start_minimized: window.get_settings_start_minimized(),
-            close_to_tray: window.get_settings_close_to_tray(),
-            theme_index: window.get_settings_theme_index(),
-            notifications_enabled: window.get_settings_notifications_enabled(),
-            low_remaining_percent: parse_u8(&window.get_settings_low_threshold(), 20),
-            notify_after_consecutive_failures: parse_u32(
-                &window.get_settings_failure_threshold(),
-                3,
-            ),
-        };
-
-        self.set_status_message("Saving settings...".to_string());
-        self.inner.scheduler.save_settings(update);
-    }
-
-    pub fn test_connection_from_ui(&self) {
-        let Some(window) = self.inner.ui.upgrade() else {
-            return;
-        };
-        let query_url = window.get_settings_query_url().to_string();
-        if query_url.trim().is_empty() {
-            self.set_status_message("Enter a Just My Socks query URL first".to_string());
+        if window.get_settings_is_saving() {
             return;
         }
-
-        self.set_status_message("Testing connection...".to_string());
-        self.inner.scheduler.test_connection(query_url);
-    }
-
-    pub fn toggle_query_url_revealed(&self) {
-        let Some(window) = self.inner.ui.upgrade() else {
-            return;
+        let update = match settings_update_from_window(&window) {
+            Ok(update) => update,
+            Err(message) => {
+                let state = self.inner.state.lock().ok().map(|state| state.clone());
+                if let Some(state) = state {
+                    apply_settings_to_window(&window, &state);
+                }
+                self.set_status_message(message);
+                return;
+            }
         };
-        window.set_settings_query_url_revealed(!window.get_settings_query_url_revealed());
+        let previous = {
+            let Ok(mut state) = self.inner.state.lock() else {
+                return;
+            };
+            let previous = (
+                state.general_settings.clone(),
+                state.notification_settings.clone(),
+            );
+            apply_settings_update_to_state(&mut state, &update);
+            state.status_message = "Saving changes...".to_string();
+            invoke_state_sync(&self.inner, state.clone());
+            previous
+        };
+        if let Ok(mut pending) = self.inner.pending_settings_state.lock() {
+            *pending = Some(previous);
+        }
+        window.set_settings_is_saving(true);
+        self.inner.scheduler.save_settings(update);
     }
 
     fn sync_current_state(&self) {
@@ -418,11 +410,33 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
             set_status_message_inner(inner, format!("Account update failed: {error}"));
         }
         RefreshSchedulerEvent::SettingsSaveFinished(Ok(mut state)) => {
-            state.status_message = "Settings saved".to_string();
+            if let Ok(mut pending) = inner.pending_settings_state.lock() {
+                *pending = None;
+            }
+            state.status_message = "Saved".to_string();
             replace_state_inner(inner, state);
+            invoke_settings_saving(inner, false);
         }
         RefreshSchedulerEvent::SettingsSaveFinished(Err(error)) => {
-            set_status_message_inner(inner, format!("Settings save failed: {error}"));
+            let previous = inner
+                .pending_settings_state
+                .lock()
+                .ok()
+                .and_then(|mut pending| pending.take());
+            if let Some((general, notifications)) = previous {
+                let state = inner.state.lock().ok().map(|mut state| {
+                    state.general_settings = general;
+                    state.notification_settings = notifications;
+                    state.status_message = format!("Settings save failed: {error}");
+                    state.clone()
+                });
+                if let Some(state) = state {
+                    invoke_state_sync(inner, state);
+                }
+            } else {
+                set_status_message_inner(inner, format!("Settings save failed: {error}"));
+            }
+            invoke_settings_saving(inner, false);
         }
         RefreshSchedulerEvent::StartupChangeFinished(Ok(mut state)) => {
             state.status_message = if state.general_settings.start_with_windows {
@@ -624,6 +638,17 @@ fn invoke_show_overview(inner: &AppControllerInner) {
     }
 }
 
+fn invoke_settings_saving(inner: &AppControllerInner, is_saving: bool) {
+    let ui = inner.ui.clone();
+    if let Err(error) = slint::invoke_from_event_loop(move || {
+        if let Some(window) = ui.upgrade() {
+            window.set_settings_is_saving(is_saving);
+        }
+    }) {
+        tracing::error!(?error, "failed to queue settings persistence state");
+    }
+}
+
 fn apply_state_to_window(window: &MainWindow, state: &AppState) {
     let cards = state
         .accounts
@@ -640,12 +665,11 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
     window.set_details_has_account(detail.is_some());
     window.set_details_account(detail.unwrap_or_default());
 
-    window.set_settings_account_name(state.settings.account_name.clone().into());
-    window.set_settings_query_url(state.settings.just_my_socks_query_url.clone().into());
-    window.set_settings_query_url_revealed(state.settings.query_url_revealed);
-    window.set_settings_query_url_mask(
-        mask_query_url(&state.settings.just_my_socks_query_url).into(),
-    );
+    apply_settings_to_window(window, state);
+    window.set_status_message(state.status_message.clone().into());
+}
+
+fn apply_settings_to_window(window: &MainWindow, state: &AppState) {
     window.set_settings_auto_refresh_enabled(state.general_settings.auto_refresh_enabled);
     window.set_settings_refresh_interval(
         state
@@ -668,16 +692,26 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
     window.set_settings_start_with_windows(state.general_settings.start_with_windows);
     window.set_settings_start_minimized(state.general_settings.start_minimized);
     window.set_settings_close_to_tray(state.general_settings.close_to_tray);
-    window.set_settings_theme_index(match state.general_settings.theme {
+    let theme_index = match state.general_settings.theme {
         crate::domain::ThemeMode::System => 0,
         crate::domain::ThemeMode::Light => 1,
         crate::domain::ThemeMode::Dark => 2,
-    });
+    };
+    window.set_settings_theme_index(theme_index);
+    window.global::<crate::app::Theme>().set_mode(theme_index);
+    window.set_active_theme_mode(theme_index);
     window.set_settings_notifications_enabled(state.notification_settings.enabled);
     window.set_settings_low_threshold(
         state
             .notification_settings
             .low_remaining_percent
+            .to_string()
+            .into(),
+    );
+    window.set_settings_critical_threshold(
+        state
+            .notification_settings
+            .critical_remaining_percent
             .to_string()
             .into(),
     );
@@ -688,7 +722,6 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
             .to_string()
             .into(),
     );
-    window.set_status_message(state.status_message.clone().into());
 }
 
 fn account_card_data(
@@ -843,20 +876,96 @@ fn show_window(window: &MainWindow) {
     }
 }
 
-fn mask_query_url(query_url: &str) -> String {
-    if query_url.trim().is_empty() {
-        "No URL saved".to_string()
-    } else {
-        "********".to_string()
+fn settings_update_from_window(window: &MainWindow) -> Result<SettingsUpdate, String> {
+    let refresh_interval_minutes = parse_setting_number(
+        &window.get_settings_refresh_interval(),
+        "Refresh interval",
+        1,
+        10_080,
+    )?;
+    let request_timeout_seconds = parse_setting_number(
+        &window.get_settings_request_timeout(),
+        "Request timeout",
+        1,
+        300,
+    )?;
+    let low_remaining_percent = parse_setting_number(
+        &window.get_settings_low_threshold(),
+        "Low threshold",
+        0,
+        100,
+    )? as u8;
+    let critical_remaining_percent = parse_setting_number(
+        &window.get_settings_critical_threshold(),
+        "Critical threshold",
+        0,
+        100,
+    )? as u8;
+    if critical_remaining_percent > low_remaining_percent {
+        return Err("Critical threshold must not exceed the low threshold".to_string());
     }
+    let notify_after_consecutive_failures = parse_setting_number(
+        &window.get_settings_failure_threshold(),
+        "Failure threshold",
+        1,
+        100,
+    )?;
+
+    Ok(SettingsUpdate {
+        auto_refresh_enabled: window.get_settings_auto_refresh_enabled(),
+        refresh_interval_minutes,
+        request_timeout_seconds,
+        traffic_unit: if window.get_settings_traffic_unit_index() == 1 {
+            TrafficUnit::Binary
+        } else {
+            TrafficUnit::Decimal
+        },
+        start_with_windows: window.get_settings_start_with_windows(),
+        start_minimized: window.get_settings_start_minimized(),
+        close_to_tray: window.get_settings_close_to_tray(),
+        theme_index: window.get_settings_theme_index(),
+        notifications_enabled: window.get_settings_notifications_enabled(),
+        low_remaining_percent,
+        critical_remaining_percent,
+        notify_after_consecutive_failures,
+    })
 }
 
-fn parse_u32(value: &str, fallback: u32) -> u32 {
-    value.trim().parse().unwrap_or(fallback)
+fn parse_setting_number(
+    value: &str,
+    label: &str,
+    minimum: u32,
+    maximum: u32,
+) -> Result<u32, String> {
+    let parsed = value
+        .trim()
+        .parse::<u32>()
+        .map_err(|_| format!("{label} must be a number"))?;
+    if !(minimum..=maximum).contains(&parsed) {
+        return Err(format!("{label} must be between {minimum} and {maximum}"));
+    }
+    Ok(parsed)
 }
 
-fn parse_u8(value: &str, fallback: u8) -> u8 {
-    value.trim().parse().unwrap_or(fallback)
+fn apply_settings_update_to_state(state: &mut AppState, update: &SettingsUpdate) {
+    state.general_settings.auto_refresh_enabled = update.auto_refresh_enabled;
+    state.general_settings.refresh_interval_minutes = update.refresh_interval_minutes;
+    state.general_settings.request_timeout_seconds = update.request_timeout_seconds;
+    state.general_settings.traffic_unit = update.traffic_unit;
+    state.general_settings.start_with_windows = update.start_with_windows;
+    state.general_settings.start_minimized = update.start_minimized;
+    state.general_settings.close_to_tray = update.close_to_tray;
+    state.general_settings.theme = match update.theme_index {
+        1 => crate::domain::ThemeMode::Light,
+        2 => crate::domain::ThemeMode::Dark,
+        _ => crate::domain::ThemeMode::System,
+    };
+    state.notification_settings.enabled = update.notifications_enabled;
+    state.notification_settings.low_remaining_percent = update.low_remaining_percent;
+    state.notification_settings.critical_remaining_percent = update.critical_remaining_percent;
+    state
+        .notification_settings
+        .notify_after_consecutive_failures = update.notify_after_consecutive_failures;
 }
 
 #[cfg(test)]
@@ -867,17 +976,9 @@ mod tests {
     #[test]
     fn ui_state_helpers_preserve_drafts_and_map_editor_feedback() {
         let window = MainWindow::new().expect("create test window");
-        let query_url = "https://example.test/traffic?token=unsaved-secret";
-        window.set_settings_query_url(query_url.into());
-        window.set_settings_account_name("Unsaved account".into());
 
         apply_status_to_window(&window, "Connection test succeeded");
 
-        assert_eq!(window.get_settings_query_url().as_str(), query_url);
-        assert_eq!(
-            window.get_settings_account_name().as_str(),
-            "Unsaved account"
-        );
         assert_eq!(
             window.get_status_message().as_str(),
             "Connection test succeeded"
@@ -906,5 +1007,39 @@ mod tests {
         apply_editor_validation_error(&window, &AccountValidationError::QueryUrlScheme);
         assert!(window.get_editor_name_error().is_empty());
         assert!(!window.get_editor_query_url_error().is_empty());
+
+        window.set_settings_refresh_interval("".into());
+        let mut state = AppState {
+            accounts: Vec::new(),
+            selected_account_id: None,
+            general_settings: crate::domain::GeneralSettings::default(),
+            notification_settings: crate::domain::NotificationSettings::default(),
+            status_message: String::new(),
+            auto_refresh_paused: false,
+        };
+        assert!(settings_update_from_window(&window).is_err());
+        assert_eq!(state.general_settings.refresh_interval_minutes, 60);
+        window.set_settings_refresh_interval("120".into());
+        window.set_settings_request_timeout("30".into());
+        window.set_settings_low_threshold("20".into());
+        window.set_settings_critical_threshold("10".into());
+        window.set_settings_failure_threshold("4".into());
+        window.set_settings_theme_index(2);
+        window.set_settings_traffic_unit_index(1);
+        window.set_settings_auto_refresh_enabled(false);
+        let update = settings_update_from_window(&window).expect("valid settings");
+        assert_eq!(update.refresh_interval_minutes, 120);
+        assert_eq!(update.request_timeout_seconds, 30);
+        assert_eq!(update.traffic_unit, TrafficUnit::Binary);
+        assert_eq!(update.theme_index, 2);
+        assert!(!update.auto_refresh_enabled);
+
+        apply_settings_update_to_state(&mut state, &update);
+        apply_settings_to_window(&window, &state);
+        assert_eq!(state.general_settings.refresh_interval_minutes, 120);
+        assert_eq!(state.general_settings.traffic_unit, TrafficUnit::Binary);
+        assert_eq!(state.general_settings.theme, crate::domain::ThemeMode::Dark);
+        assert!(!state.general_settings.auto_refresh_enabled);
+        assert_eq!(window.global::<crate::app::Theme>().get_mode(), 2);
     }
 }

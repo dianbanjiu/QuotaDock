@@ -1,12 +1,16 @@
+import { Palette } from "std-widgets.slint";
+
 export global Theme {
-    in-out property <color> window-background: #f4f6f8;
-    in-out property <color> navigation-background: #18232b;
-    in-out property <color> navigation-selected: #2c3b46;
-    in-out property <color> surface: #ffffff;
-    in-out property <color> surface-muted: #eef2f4;
-    in-out property <color> border: #d7dee3;
-    in-out property <color> text-primary: #172027;
-    in-out property <color> text-secondary: #596873;
+    in-out property <int> mode: 0;
+    out property <bool> dark: root.mode == 2 || (root.mode == 0 && Palette.color-scheme == ColorScheme.dark);
+    in-out property <color> window-background: root.dark ? #171b1f : #f4f6f8;
+    in-out property <color> navigation-background: root.dark ? #101316 : #18232b;
+    in-out property <color> navigation-selected: root.dark ? #303942 : #2c3b46;
+    in-out property <color> surface: root.dark ? #22282d : #ffffff;
+    in-out property <color> surface-muted: root.dark ? #30373d : #eef2f4;
+    in-out property <color> border: root.dark ? #414a51 : #d7dee3;
+    in-out property <color> text-primary: root.dark ? #f1f3f4 : #172027;
+    in-out property <color> text-secondary: root.dark ? #aeb8bf : #596873;
     in-out property <color> text-on-dark: #f5f7f8;
     in-out property <color> normal-accent: #2f7d6d;
     in-out property <color> warning-accent: #c18424;

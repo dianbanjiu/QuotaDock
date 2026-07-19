@@ -33,7 +33,7 @@ The current implementation provides:
 - Multi-account cards with per-account refresh, details, edit, connection test, enable/disable, and confirmed deletion actions.
 - Transactional account persistence keeps query URLs in Credential Manager and removes an account's credential, cache, and refresh schedule on deletion.
 - Automatic migration from the legacy single-account configuration shape to the versioned account array, preserving the credential key.
-- Settings screen for account metadata, Just My Socks query URL entry, connection testing, refresh/display/startup/window/notification preferences, and URL show/hide behavior.
+- Categorized Settings screen for refresh, timeout, appearance, notification, window, and startup preferences; changes apply immediately and persist asynchronously without a page-wide Save button.
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
 - Single-threaded Tokio refresh scheduler with command-driven manual refresh, automatic refresh, pause/resume, settings reload, and shutdown.
 - Refresh deduplication per account, with cached snapshots preserved after failed refreshes.
@@ -89,7 +89,7 @@ Logs must not contain full query URLs, tokens, cookies, or raw provider response
 ## Troubleshooting
 
 - If the app does not start, run `target\release\quota-dock.exe` from PowerShell and check `%LOCALAPPDATA%\QuotaTray\logs`.
-- If traffic is stale, use Refresh Now and verify the query URL with Test in Settings.
+- If traffic is stale, use Refresh Now and verify the query URL with Test from the account actions or editor.
 - If startup does not work, toggle Start with Windows off and on; QuotaDock rewrites `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\QuotaDock` with the current executable path.
 - If a moved installation still starts the old path, launch the new executable once and enable Start with Windows again.
 - If a second launch does not show the existing window, exit QuotaDock from the tray and start it again.

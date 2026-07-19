@@ -28,7 +28,7 @@ use crate::services::refresh_scheduler::{RefreshExecutor, RefreshScheduleConfig}
 use crate::services::startup_service::{
     MemoryStartupIntegration, StartupError, StartupIntegration, WindowsStartupIntegration,
 };
-use crate::services::state::{AccountState, AppState, SettingsViewState};
+use crate::services::state::{AccountState, AppState};
 use crate::services::traffic_service::{TrafficService, TrafficServiceError};
 
 pub struct ApplicationService {
@@ -48,8 +48,6 @@ struct ServiceInner {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct SettingsUpdate {
-    pub account_name: String,
-    pub just_my_socks_query_url: String,
     pub auto_refresh_enabled: bool,
     pub refresh_interval_minutes: u32,
     pub request_timeout_seconds: u32,
@@ -60,6 +58,7 @@ pub struct SettingsUpdate {
     pub theme_index: i32,
     pub notifications_enabled: bool,
     pub low_remaining_percent: u8,
+    pub critical_remaining_percent: u8,
     pub notify_after_consecutive_failures: u32,
 }
 
@@ -67,8 +66,6 @@ impl std::fmt::Debug for SettingsUpdate {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("SettingsUpdate")
-            .field("account_name", &self.account_name)
-            .field("just_my_socks_query_url", &"<redacted>")
             .field("auto_refresh_enabled", &self.auto_refresh_enabled)
             .field("refresh_interval_minutes", &self.refresh_interval_minutes)
             .field("request_timeout_seconds", &self.request_timeout_seconds)
@@ -79,6 +76,10 @@ impl std::fmt::Debug for SettingsUpdate {
             .field("theme_index", &self.theme_index)
             .field("notifications_enabled", &self.notifications_enabled)
             .field("low_remaining_percent", &self.low_remaining_percent)
+            .field(
+                "critical_remaining_percent",
+                &self.critical_remaining_percent,
+            )
             .field(
                 "notify_after_consecutive_failures",
                 &self.notify_after_consecutive_failures,
@@ -184,38 +185,12 @@ impl ApplicationService {
 
         apply_general_settings(&mut config.general, &update);
         apply_notification_settings(&mut config.notifications, &update);
-        let account_id = ensure_primary_account(&mut config, update.account_name);
-
-        let credential_change = if !update.just_my_socks_query_url.trim().is_empty() {
-            let credential_key = credential_key_for_account(account_id);
-            let previous = match self.credentials.load_query_url(&credential_key) {
-                Ok(previous) => Some(previous),
-                Err(CredentialError::NotFound) => None,
-                Err(error) => return Err(error.into()),
-            };
-            let changed = previous
-                .as_ref()
-                .is_none_or(|previous| previous.expose_secret() != update.just_my_socks_query_url);
-            if changed {
-                self.credentials.save_query_url(
-                    &credential_key,
-                    &SecretString::from(update.just_my_socks_query_url),
-                )?;
-            }
-            if let Some(account) = config.accounts.first_mut() {
-                account.credential_key = credential_key.clone();
-            }
-            changed.then_some((credential_key, previous))
-        } else {
-            None
-        };
 
         let previous_startup = self.startup.is_enabled()?;
         let startup_changed = previous_startup != config.general.start_with_windows;
         if startup_changed
             && let Err(error) = self.startup.set_enabled(config.general.start_with_windows)
         {
-            self.restore_credential(&credential_change)?;
             return Err(error.into());
         }
         if let Err(error) = self.config_store.save(&config) {
@@ -224,9 +199,7 @@ impl ApplicationService {
             } else {
                 Ok(())
             };
-            let credential_rollback = self.restore_credential(&credential_change);
             startup_rollback?;
-            credential_rollback?;
             return Err(error.into());
         }
         if old_timeout != config.general.request_timeout_seconds {
@@ -549,31 +522,9 @@ impl ApplicationService {
             accounts,
             general_settings: config.general.clone(),
             notification_settings: config.notifications.clone(),
-            settings: self.settings_view_state(config),
             status_message: String::new(),
             auto_refresh_paused: false,
         })
-    }
-
-    fn settings_view_state(&self, config: &AppConfig) -> SettingsViewState {
-        let account = config.accounts.first();
-        let account_name = account
-            .map(|account| account.name.clone())
-            .unwrap_or_else(|| "Just My Socks".to_string());
-        let query_url = account
-            .and_then(|account| {
-                self.credentials
-                    .load_query_url(&account.credential_key)
-                    .ok()
-            })
-            .map(|secret| secret.expose_secret().to_string())
-            .unwrap_or_default();
-
-        SettingsViewState {
-            account_name,
-            just_my_socks_query_url: query_url,
-            query_url_revealed: false,
-        }
     }
 
     fn lock_inner(&self) -> Result<std::sync::MutexGuard<'_, ServiceInner>, ServiceError> {
@@ -582,20 +533,6 @@ impl ApplicationService {
                 "application service lock poisoned".to_string(),
             ))
         })
-    }
-
-    fn restore_credential(
-        &self,
-        change: &Option<(String, Option<SecretString>)>,
-    ) -> Result<(), CredentialError> {
-        let Some((credential_key, previous)) = change else {
-            return Ok(());
-        };
-
-        match previous {
-            Some(previous) => self.credentials.save_query_url(credential_key, previous),
-            None => self.credentials.delete(credential_key),
-        }
     }
 }
 
@@ -688,37 +625,9 @@ fn apply_general_settings(general: &mut GeneralSettings, update: &SettingsUpdate
 fn apply_notification_settings(notifications: &mut NotificationSettings, update: &SettingsUpdate) {
     notifications.enabled = update.notifications_enabled;
     notifications.low_remaining_percent = update.low_remaining_percent.min(100);
+    notifications.critical_remaining_percent = update.critical_remaining_percent.min(100);
     notifications.notify_after_consecutive_failures =
         update.notify_after_consecutive_failures.max(1);
-}
-
-fn ensure_primary_account(config: &mut AppConfig, account_name: String) -> Uuid {
-    if let Some(account) = config.accounts.first_mut() {
-        account.name = sanitized_account_name(account_name);
-        account.enabled = true;
-        account.provider = ProviderKind::JustMySocks;
-        return account.id;
-    }
-
-    let account_id = Uuid::new_v4();
-    config.accounts.push(SubscriptionAccount {
-        id: account_id,
-        name: sanitized_account_name(account_name),
-        provider: ProviderKind::JustMySocks,
-        enabled: true,
-        credential_key: credential_key_for_account(account_id),
-        refresh_interval_minutes: None,
-    });
-    account_id
-}
-
-fn sanitized_account_name(account_name: String) -> String {
-    let trimmed = account_name.trim();
-    if trimmed.is_empty() {
-        "Just My Socks".to_string()
-    } else {
-        trimmed.to_string()
-    }
 }
 
 fn remove_dir_if_exists(path: &std::path::Path) -> Result<(), ServiceError> {
@@ -745,7 +654,7 @@ mod tests {
     use crate::infrastructure::credential_store::MemoryCredentialStore;
 
     #[test]
-    fn settings_save_and_restart_loads_account_metadata_and_secret() {
+    fn settings_save_and_restart_loads_global_preferences() {
         let roaming = TempDir::new().expect("roaming dir");
         let local = TempDir::new().expect("local dir");
         let paths = AppPaths::from_roots(roaming.path(), local.path());
@@ -754,8 +663,6 @@ mod tests {
 
         service
             .save_settings(SettingsUpdate {
-                account_name: "Main JMS".to_string(),
-                just_my_socks_query_url: "https://example.test/path?token=secret".to_string(),
                 auto_refresh_enabled: false,
                 refresh_interval_minutes: 30,
                 request_timeout_seconds: 9,
@@ -766,21 +673,22 @@ mod tests {
                 theme_index: 2,
                 notifications_enabled: false,
                 low_remaining_percent: 15,
+                critical_remaining_percent: 7,
                 notify_after_consecutive_failures: 4,
             })
             .expect("save settings");
+        let schedule = service.schedule_config().expect("updated schedule");
 
         let restarted = ApplicationService::new(paths, credentials).expect("restart service");
         let state = restarted.app_state().expect("state");
 
-        assert_eq!(state.settings.account_name, "Main JMS");
-        assert_eq!(
-            state.settings.just_my_socks_query_url,
-            "https://example.test/path?token=secret"
-        );
+        assert!(state.accounts.is_empty());
         assert_eq!(state.general_settings.refresh_interval_minutes, 30);
         assert_eq!(state.general_settings.traffic_unit, TrafficUnit::Binary);
         assert_eq!(state.notification_settings.low_remaining_percent, 15);
+        assert_eq!(state.notification_settings.critical_remaining_percent, 7);
+        assert!(!schedule.auto_refresh_enabled);
+        assert_eq!(schedule.refresh_interval, Duration::from_secs(30 * 60));
     }
 
     #[test]
@@ -1019,7 +927,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_config_save_rolls_back_credential_and_startup_changes() {
+    fn failed_settings_save_rolls_back_startup_without_touching_credentials() {
         let roaming = TempDir::new().expect("roaming dir");
         let local = TempDir::new().expect("local dir");
         let paths = AppPaths::from_roots(roaming.path(), local.path());
@@ -1032,11 +940,11 @@ mod tests {
         )
         .expect("service");
         service
-            .save_settings(settings_update(
+            .save_account(account_draft(
+                "Primary",
                 "https://example.test/traffic?token=original",
-                false,
             ))
-            .expect("initial settings");
+            .expect("initial account");
         let credential_key = service
             .app_state()
             .expect("state")
@@ -1047,10 +955,9 @@ mod tests {
             .clone();
         block_config_directory(&paths);
 
-        let result = service.save_settings(settings_update(
-            "https://example.test/traffic?token=replacement",
-            true,
-        ));
+        let mut update = settings_update(true);
+        update.refresh_interval_minutes = 15;
+        let result = service.save_settings(update);
 
         assert!(result.is_err());
         assert_eq!(
@@ -1061,6 +968,14 @@ mod tests {
             "https://example.test/traffic?token=original"
         );
         assert!(!startup.is_enabled().expect("startup state"));
+        assert_eq!(
+            service
+                .app_state()
+                .expect("state after failed save")
+                .general_settings
+                .refresh_interval_minutes,
+            60
+        );
     }
 
     #[test]
@@ -1101,22 +1016,11 @@ mod tests {
         let service = ApplicationService::new(paths.clone(), credentials.clone()).expect("service");
 
         service
-            .save_settings(SettingsUpdate {
-                account_name: "Main JMS".to_string(),
-                just_my_socks_query_url: "https://example.test/path?token=secret".to_string(),
-                auto_refresh_enabled: false,
-                refresh_interval_minutes: 30,
-                request_timeout_seconds: 9,
-                traffic_unit: TrafficUnit::Binary,
-                start_with_windows: false,
-                start_minimized: false,
-                close_to_tray: true,
-                theme_index: 2,
-                notifications_enabled: false,
-                low_remaining_percent: 15,
-                notify_after_consecutive_failures: 4,
-            })
-            .expect("save settings");
+            .save_account(account_draft(
+                "Main JMS",
+                "https://example.test/path?token=secret",
+            ))
+            .expect("save account");
         let credential_key = service
             .app_state()
             .expect("state")
@@ -1135,10 +1039,8 @@ mod tests {
         assert!(!credentials.contains(&credential_key));
     }
 
-    fn settings_update(query_url: &str, start_with_windows: bool) -> SettingsUpdate {
+    fn settings_update(start_with_windows: bool) -> SettingsUpdate {
         SettingsUpdate {
-            account_name: "Main JMS".to_string(),
-            just_my_socks_query_url: query_url.to_string(),
             auto_refresh_enabled: true,
             refresh_interval_minutes: 60,
             request_timeout_seconds: 15,
@@ -1149,6 +1051,7 @@ mod tests {
             theme_index: 0,
             notifications_enabled: true,
             low_remaining_percent: 20,
+            critical_remaining_percent: 10,
             notify_after_consecutive_failures: 3,
         }
     }

@@ -539,21 +539,6 @@ mod tests {
         assert_eq!(failed.icon_status, TrayIconStatus::Error);
     }
 
-    #[test]
-    fn settings_debug_redacts_query_url() {
-        let settings = crate::services::SettingsViewState {
-            account_name: "Primary".to_string(),
-            just_my_socks_query_url: "https://example.test/path?token=secret".to_string(),
-            query_url_revealed: true,
-        };
-
-        let rendered = format!("{settings:?}");
-
-        assert!(rendered.contains("<redacted>"));
-        assert!(!rendered.contains("token=secret"));
-        assert!(!rendered.contains("https://example.test"));
-    }
-
     fn account() -> SubscriptionAccount {
         SubscriptionAccount {
             id: Uuid::new_v4(),

@@ -726,14 +726,12 @@ mod tests {
                 ..AccountDraft::default()
             })
         );
-        let mut update = settings_update();
-        update.just_my_socks_query_url = query_url.to_string();
-        let save_debug = format!("{:?}", SchedulerCommand::SaveSettings(update));
+        let save_debug = format!("{:?}", SchedulerCommand::SaveSettings(settings_update()));
 
         assert!(!test_debug.contains(query_url));
         assert!(!save_debug.contains(query_url));
         assert!(test_debug.contains("<redacted>"));
-        assert!(save_debug.contains("<redacted>"));
+        assert!(save_debug.contains("SaveSettings"));
     }
 
     fn runtime(
@@ -777,8 +775,6 @@ mod tests {
 
     fn settings_update() -> SettingsUpdate {
         SettingsUpdate {
-            account_name: "Test".to_string(),
-            just_my_socks_query_url: String::new(),
             auto_refresh_enabled: true,
             refresh_interval_minutes: 60,
             request_timeout_seconds: 15,
@@ -789,6 +785,7 @@ mod tests {
             theme_index: 0,
             notifications_enabled: true,
             low_remaining_percent: 20,
+            critical_remaining_percent: 10,
             notify_after_consecutive_failures: 3,
         }
     }

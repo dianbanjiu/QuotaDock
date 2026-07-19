@@ -1,11 +1,12 @@
-import { Button, CheckBox, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { HorizontalBox, Palette } from "std-widgets.slint";
 import { AccountCardData } from "components/account-card.slint";
-import { PageHeader } from "components/page-header.slint";
 import { ConfirmationDialog } from "components/confirmation-dialog.slint";
 import { SideNavigation } from "components/side-navigation.slint";
 import { OverviewPage } from "pages/overview-page.slint";
 import { AccountDetailsPage } from "pages/account-details-page.slint";
 import { AccountEditorPage } from "pages/account-editor-page.slint";
+import { SettingsPage } from "pages/settings-page.slint";
+export { Theme } from "theme/tokens.slint";
 import { Theme } from "theme/tokens.slint";
 
 export component MainWindow inherits Window {
@@ -15,6 +16,11 @@ export component MainWindow inherits Window {
     min-width: 680px;
     min-height: 500px;
     background: Theme.window-background;
+    in-out property <int> active-theme-mode: 0;
+    in-out property <ColorScheme> active-color-scheme <=> Palette.color-scheme;
+    changed active-theme-mode => {
+        root.active-color-scheme = root.active-theme-mode == 1 ? ColorScheme.light : root.active-theme-mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
 
     in-out property <int> current-page: 0;
     in-out property <[AccountCardData]> overview-accounts;
@@ -42,10 +48,6 @@ export component MainWindow inherits Window {
     property <string> delete-account-id: "";
     property <string> delete-account-name: "";
 
-    in-out property <string> settings-account-name: "Just My Socks";
-    in-out property <string> settings-query-url: "";
-    in-out property <string> settings-query-url-mask: "No URL saved";
-    in-out property <bool> settings-query-url-revealed: false;
     in-out property <bool> settings-auto-refresh-enabled: true;
     in-out property <string> settings-refresh-interval: "60";
     in-out property <string> settings-request-timeout: "15";
@@ -56,7 +58,9 @@ export component MainWindow inherits Window {
     in-out property <int> settings-theme-index: 0;
     in-out property <bool> settings-notifications-enabled: true;
     in-out property <string> settings-low-threshold: "20";
+    in-out property <string> settings-critical-threshold: "10";
     in-out property <string> settings-failure-threshold: "3";
+    in-out property <bool> settings-is-saving: false;
     in-out property <string> status-message: "";
 
     callback add-account-requested();
@@ -69,9 +73,8 @@ export component MainWindow inherits Window {
     callback test-saved-account-requested(string);
     callback account-enabled-requested(string, bool);
     callback delete-account-requested(string);
-    callback save-settings-requested();
-    callback test-connection-requested();
-    callback toggle-query-url-requested();
+    callback settings-immediate-change-requested();
+    callback settings-numeric-change-requested();
 
     HorizontalBox {
         spacing: 0px;
@@ -149,152 +152,28 @@ export component MainWindow inherits Window {
                 save-requested => { root.save-account-requested(); }
             }
 
-            settings-page := Rectangle {
+            SettingsPage {
                 visible: root.current-page == 1;
                 x: 24px;
                 y: 22px;
                 width: parent.width - 48px;
                 height: parent.height - 44px;
-                background: #00000000;
-
-                VerticalBox {
-                    spacing: 12px;
-
-                    PageHeader {
-                        title: "Settings";
-                        subtitle: "Configure QuotaDock preferences";
-                        action-text: "";
-                        show-action: false;
-                    }
-
-                    settings-scroll := ScrollView {
-                        vertical-stretch: 1;
-                        viewport-width: self.width;
-                        viewport-height: max(self.visible-height, settings-content.preferred-height);
-                        viewport-y: 0px;
-
-                        settings-content := VerticalBox {
-                            width: settings-scroll.visible-width - 16px;
-                            height: settings-scroll.viewport-height;
-                            spacing: 12px;
-                            padding-bottom: 20px;
-
-                            Text {
-                                text: "Account";
-                                font-size: 18px;
-                                font-weight: 700;
-                                color: Theme.text-primary;
-                            }
-
-                            HorizontalBox {
-                                spacing: 12px;
-                                Text { text: "Name"; min-width: 150px; vertical-alignment: center; color: Theme.text-secondary; }
-                                LineEdit { text <=> root.settings-account-name; min-width: 320px; }
-                            }
-
-                            HorizontalBox {
-                                spacing: 12px;
-                                Text { text: "Query URL"; min-width: 150px; vertical-alignment: center; color: Theme.text-secondary; }
-
-                                VerticalBox {
-                                    spacing: 8px;
-
-                                    Rectangle {
-                                        height: 40px;
-
-                                        Rectangle {
-                                            visible: !root.settings-query-url-revealed;
-                                            background: Theme.surface-muted;
-                                            border-color: Theme.border;
-                                            border-width: 1px;
-                                            border-radius: 4px;
-
-                                            Text {
-                                                text: root.settings-query-url-mask;
-                                                vertical-alignment: center;
-                                                x: 10px;
-                                                width: parent.width - 20px;
-                                                color: Theme.text-secondary;
-                                            }
-                                        }
-
-                                        LineEdit {
-                                            visible: root.settings-query-url-revealed;
-                                            width: parent.width;
-                                            height: parent.height;
-                                            text <=> root.settings-query-url;
-                                        }
-                                    }
-
-                                    HorizontalBox {
-                                        alignment: end;
-                                        spacing: 8px;
-                                        Button {
-                                            text: root.settings-query-url-revealed ? "Hide" : "Show";
-                                            clicked => { root.toggle-query-url-requested(); }
-                                        }
-                                        Button { text: "Test"; clicked => { root.test-connection-requested(); } }
-                                    }
-                                }
-                            }
-
-                            Text { text: "General"; font-size: 18px; font-weight: 700; color: Theme.text-primary; }
-                            CheckBox { text: "Auto refresh"; checked <=> root.settings-auto-refresh-enabled; }
-
-                            HorizontalBox {
-                                spacing: 12px;
-                                Text { text: "Refresh minutes"; min-width: 150px; vertical-alignment: center; color: Theme.text-secondary; }
-                                LineEdit { text <=> root.settings-refresh-interval; min-width: 100px; }
-                            }
-
-                            HorizontalBox {
-                                spacing: 12px;
-                                Text { text: "Request timeout seconds"; min-width: 150px; vertical-alignment: center; color: Theme.text-secondary; }
-                                LineEdit { text <=> root.settings-request-timeout; min-width: 100px; }
-                            }
-
-                            CheckBox { text: "Start with Windows"; checked <=> root.settings-start-with-windows; }
-                            CheckBox { text: "Hide after launch"; checked <=> root.settings-start-minimized; }
-                            CheckBox { text: "Close to tray"; checked <=> root.settings-close-to-tray; }
-
-                            HorizontalBox {
-                                spacing: 12px;
-                                Text { text: "Traffic unit"; min-width: 150px; vertical-alignment: center; color: Theme.text-secondary; }
-                                Button {
-                                    text: root.settings-traffic-unit-index == 0 ? "Decimal GB" : "Binary GiB";
-                                    clicked => { root.settings-traffic-unit-index = root.settings-traffic-unit-index == 0 ? 1 : 0; }
-                                }
-                                Text { text: "Theme"; min-width: 80px; vertical-alignment: center; color: Theme.text-secondary; }
-                                Button {
-                                    text: root.settings-theme-index == 0 ? "System" : root.settings-theme-index == 1 ? "Light" : "Dark";
-                                    clicked => { root.settings-theme-index = root.settings-theme-index == 2 ? 0 : root.settings-theme-index + 1; }
-                                }
-                            }
-
-                            Text { text: "Notifications"; font-size: 18px; font-weight: 700; color: Theme.text-primary; }
-                            CheckBox { text: "Enable notifications"; checked <=> root.settings-notifications-enabled; }
-
-                            HorizontalBox {
-                                spacing: 12px;
-                                Text { text: "Warning percent"; min-width: 150px; vertical-alignment: center; color: Theme.text-secondary; }
-                                LineEdit { text <=> root.settings-low-threshold; min-width: 100px; }
-                            }
-
-                            HorizontalBox {
-                                spacing: 12px;
-                                Text { text: "Failure count"; min-width: 150px; vertical-alignment: center; color: Theme.text-secondary; }
-                                LineEdit { text <=> root.settings-failure-threshold; min-width: 100px; }
-                            }
-
-                            HorizontalBox {
-                                alignment: end;
-                                spacing: 12px;
-                                Text { text: root.status-message; color: Theme.text-secondary; vertical-alignment: center; }
-                                Button { text: "Save"; clicked => { root.save-settings-requested(); } }
-                            }
-                        }
-                    }
-                }
+                auto-refresh-enabled <=> root.settings-auto-refresh-enabled;
+                refresh-interval <=> root.settings-refresh-interval;
+                request-timeout <=> root.settings-request-timeout;
+                traffic-unit-index <=> root.settings-traffic-unit-index;
+                start-with-windows <=> root.settings-start-with-windows;
+                start-minimized <=> root.settings-start-minimized;
+                close-to-tray <=> root.settings-close-to-tray;
+                theme-index <=> root.settings-theme-index;
+                notifications-enabled <=> root.settings-notifications-enabled;
+                low-threshold <=> root.settings-low-threshold;
+                critical-threshold <=> root.settings-critical-threshold;
+                failure-threshold <=> root.settings-failure-threshold;
+                is-saving: root.settings-is-saving;
+                status-message: root.status-message;
+                immediate-change-requested => { root.settings-immediate-change-requested(); }
+                numeric-change-requested => { root.settings-numeric-change-requested(); }
             }
         }
     }

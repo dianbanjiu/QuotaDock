@@ -11,4 +11,4 @@ pub mod traffic_service;
 pub use account_service::{AccountDraft, AccountValidationError, ConnectionTestResult};
 pub use app_service::{ApplicationService, ServiceError, SettingsUpdate};
 pub use refresh_scheduler::{RefreshScheduler, RefreshSchedulerEvent};
-pub use state::{AccountState, AppState, SettingsViewState};
+pub use state::{AccountState, AppState};

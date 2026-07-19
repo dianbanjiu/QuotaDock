@@ -1,0 +1,66 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+
+export component SettingRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <string> value-text;
+    in property <bool> control-enabled: true;
+    callback activated();
+
+    height: 54px;
+    background: #00000000;
+
+    HorizontalBox {
+        spacing: 16px;
+
+        VerticalBox {
+            spacing: 2px;
+            Text { text: root.label; color: Theme.text-primary; font-size: 13px; }
+            Text { text: root.description; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: root.value-text;
+            enabled: root.control-enabled;
+            min-width: 118px;
+            clicked => { root.activated(); }
+        }
+    }
+}
+
+export component NumericSettingRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in-out property <string> value;
+    in property <string> suffix;
+    in property <bool> control-enabled: true;
+    callback committed();
+
+    height: 54px;
+    background: #00000000;
+
+    HorizontalBox {
+        spacing: 10px;
+
+        VerticalBox {
+            spacing: 2px;
+            Text { text: root.label; color: Theme.text-primary; font-size: 13px; }
+            Text { text: root.description; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        LineEdit {
+            text <=> root.value;
+            enabled: root.control-enabled;
+            min-width: 74px;
+            max-width: 92px;
+            accepted => { root.committed(); }
+        }
+        Text { text: root.suffix; color: Theme.text-secondary; vertical-alignment: center; min-width: 30px; }
+        Button {
+            text: "Apply";
+            enabled: root.control-enabled;
+            clicked => { root.committed(); }
+        }
+    }
+}

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use async_trait::async_trait;
 use chrono::{Local, Utc};
 use secrecy::ExposeSecret;
@@ -12,9 +14,11 @@ use crate::domain::{
 };
 
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub struct JustMySocksProvider {
     client: reqwest::Client,
+    request_timeout: Duration,
 }
 
 #[derive(Debug, Deserialize)]
@@ -26,7 +30,14 @@ struct JustMySocksResponse {
 
 impl JustMySocksProvider {
     pub fn new(client: reqwest::Client) -> Self {
-        Self { client }
+        Self::with_request_timeout(client, DEFAULT_REQUEST_TIMEOUT)
+    }
+
+    pub fn with_request_timeout(client: reqwest::Client, request_timeout: Duration) -> Self {
+        Self {
+            client,
+            request_timeout,
+        }
     }
 
     fn parse_query_url(credential: &ProviderCredential) -> Result<Url, ProviderError> {
@@ -129,6 +140,7 @@ impl SubscriptionProvider for JustMySocksProvider {
         let mut response = self
             .client
             .get(url)
+            .timeout(self.request_timeout)
             .send()
             .await
             .map_err(classify_reqwest_error)?;
@@ -447,13 +459,13 @@ mod tests {
     }
 
     fn provider_with_timeout(timeout: Duration) -> JustMySocksProvider {
-        JustMySocksProvider::new(
+        JustMySocksProvider::with_request_timeout(
             reqwest::Client::builder()
                 .connect_timeout(timeout)
-                .timeout(timeout)
                 .redirect(Policy::limited(5))
                 .build()
                 .expect("test HTTP client should build"),
+            timeout,
         )
     }
 

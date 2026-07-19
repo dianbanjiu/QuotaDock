@@ -31,6 +31,7 @@ use crate::services::traffic_service::{TrafficService, TrafficServiceError};
 pub struct ApplicationService {
     config_store: ConfigStore,
     cache_path: std::path::PathBuf,
+    http_client: reqwest::Client,
     credentials: Arc<dyn CredentialStore + Send + Sync>,
     startup: Arc<dyn StartupIntegration>,
     inner: Mutex<ServiceInner>,
@@ -42,7 +43,7 @@ struct ServiceInner {
     alerts: Arc<AlertService>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SettingsUpdate {
     pub account_name: String,
     pub just_my_socks_query_url: String,
@@ -57,6 +58,30 @@ pub struct SettingsUpdate {
     pub notifications_enabled: bool,
     pub low_remaining_percent: u8,
     pub notify_after_consecutive_failures: u32,
+}
+
+impl std::fmt::Debug for SettingsUpdate {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SettingsUpdate")
+            .field("account_name", &self.account_name)
+            .field("just_my_socks_query_url", &"<redacted>")
+            .field("auto_refresh_enabled", &self.auto_refresh_enabled)
+            .field("refresh_interval_minutes", &self.refresh_interval_minutes)
+            .field("request_timeout_seconds", &self.request_timeout_seconds)
+            .field("traffic_unit", &self.traffic_unit)
+            .field("start_with_windows", &self.start_with_windows)
+            .field("start_minimized", &self.start_minimized)
+            .field("close_to_tray", &self.close_to_tray)
+            .field("theme_index", &self.theme_index)
+            .field("notifications_enabled", &self.notifications_enabled)
+            .field("low_remaining_percent", &self.low_remaining_percent)
+            .field(
+                "notify_after_consecutive_failures",
+                &self.notify_after_consecutive_failures,
+            )
+            .finish()
+    }
 }
 
 #[derive(Debug, Error)]
@@ -112,11 +137,13 @@ impl ApplicationService {
             config_store.save(&config)?;
         }
         let cache_path = paths.cache_file();
+        let http_client = build_http_client().map_err(TrafficServiceError::from)?;
         let traffic = Arc::new(build_traffic_service(
             cache_path.clone(),
             credentials.clone(),
+            http_client.clone(),
             config.general.request_timeout_seconds,
-        )?);
+        ));
         let alerts = Arc::new(AlertService::new(
             CacheStore::new(cache_path.clone()),
             build_alert_notifier(),
@@ -125,6 +152,7 @@ impl ApplicationService {
         Ok(Self {
             config_store,
             cache_path,
+            http_client,
             credentials,
             startup,
             inner: Mutex::new(ServiceInner {
@@ -149,26 +177,56 @@ impl ApplicationService {
         apply_notification_settings(&mut config.notifications, &update);
         let account_id = ensure_primary_account(&mut config, update.account_name);
 
-        if !update.just_my_socks_query_url.trim().is_empty() {
+        let credential_change = if !update.just_my_socks_query_url.trim().is_empty() {
             let credential_key = credential_key_for_account(account_id);
-            self.credentials.save_query_url(
-                &credential_key,
-                &SecretString::from(update.just_my_socks_query_url),
-            )?;
-            if let Some(account) = config.accounts.first_mut() {
-                account.credential_key = credential_key;
+            let previous = match self.credentials.load_query_url(&credential_key) {
+                Ok(previous) => Some(previous),
+                Err(CredentialError::NotFound) => None,
+                Err(error) => return Err(error.into()),
+            };
+            let changed = previous
+                .as_ref()
+                .is_none_or(|previous| previous.expose_secret() != update.just_my_socks_query_url);
+            if changed {
+                self.credentials.save_query_url(
+                    &credential_key,
+                    &SecretString::from(update.just_my_socks_query_url),
+                )?;
             }
-        }
+            if let Some(account) = config.accounts.first_mut() {
+                account.credential_key = credential_key.clone();
+            }
+            changed.then_some((credential_key, previous))
+        } else {
+            None
+        };
 
-        self.startup
-            .set_enabled(config.general.start_with_windows)?;
-        self.config_store.save(&config)?;
+        let previous_startup = self.startup.is_enabled()?;
+        let startup_changed = previous_startup != config.general.start_with_windows;
+        if startup_changed
+            && let Err(error) = self.startup.set_enabled(config.general.start_with_windows)
+        {
+            self.restore_credential(&credential_change)?;
+            return Err(error.into());
+        }
+        if let Err(error) = self.config_store.save(&config) {
+            let startup_rollback = if startup_changed {
+                self.startup.set_enabled(previous_startup)
+            } else {
+                Ok(())
+            };
+            let credential_rollback = self.restore_credential(&credential_change);
+            startup_rollback?;
+            credential_rollback?;
+            return Err(error.into());
+        }
         if old_timeout != config.general.request_timeout_seconds {
             inner.traffic = Arc::new(build_traffic_service(
                 self.cache_path.clone(),
                 self.credentials.clone(),
+                self.http_client.clone(),
                 config.general.request_timeout_seconds,
-            )?);
+            ));
         }
         inner.config = config;
         self.state_from_config(&inner.config, &inner.traffic)
@@ -178,9 +236,17 @@ impl ApplicationService {
         let mut inner = self.lock_inner()?;
         let mut config = inner.config.clone();
 
-        self.startup.set_enabled(enabled)?;
+        let previous = self.startup.is_enabled()?;
+        if previous != enabled {
+            self.startup.set_enabled(enabled)?;
+        }
         config.general.start_with_windows = enabled;
-        self.config_store.save(&config)?;
+        if let Err(error) = self.config_store.save(&config) {
+            if previous != enabled {
+                self.startup.set_enabled(previous)?;
+            }
+            return Err(error.into());
+        }
         inner.config = config;
         self.state_from_config(&inner.config, &inner.traffic)
     }
@@ -349,6 +415,20 @@ impl ApplicationService {
             ))
         })
     }
+
+    fn restore_credential(
+        &self,
+        change: &Option<(String, Option<SecretString>)>,
+    ) -> Result<(), CredentialError> {
+        let Some((credential_key, previous)) = change else {
+            return Ok(());
+        };
+
+        match previous {
+            Some(previous) => self.credentials.save_query_url(credential_key, previous),
+            None => self.credentials.delete(credential_key),
+        }
+    }
 }
 
 #[async_trait]
@@ -364,22 +444,29 @@ impl RefreshExecutor for ApplicationService {
     async fn test_connection(&self, query_url: String) -> Result<(), ServiceError> {
         ApplicationService::test_connection(self, query_url).await
     }
+
+    fn save_settings(&self, update: SettingsUpdate) -> Result<AppState, ServiceError> {
+        ApplicationService::save_settings(self, update)
+    }
+
+    fn set_start_with_windows(&self, enabled: bool) -> Result<AppState, ServiceError> {
+        ApplicationService::set_start_with_windows(self, enabled)
+    }
 }
 
 fn build_traffic_service(
     cache_path: std::path::PathBuf,
     credentials: Arc<dyn CredentialStore + Send + Sync>,
+    http_client: reqwest::Client,
     request_timeout_seconds: u32,
-) -> Result<TrafficService, TrafficServiceError> {
+) -> TrafficService {
     let timeout_seconds = u64::from(request_timeout_seconds.max(1));
-    let client = build_http_client(Duration::from_secs(timeout_seconds))?;
     let mut registry = ProviderRegistry::new();
-    registry.register(Arc::new(JustMySocksProvider::new(client)));
-    Ok(TrafficService::new(
-        registry,
-        CacheStore::new(cache_path),
-        credentials,
-    ))
+    registry.register(Arc::new(JustMySocksProvider::with_request_timeout(
+        http_client,
+        Duration::from_secs(timeout_seconds),
+    )));
+    TrafficService::new(registry, CacheStore::new(cache_path), credentials)
 }
 
 fn apply_general_settings(general: &mut GeneralSettings, update: &SettingsUpdate) {
@@ -513,6 +600,74 @@ mod tests {
     }
 
     #[test]
+    fn failed_config_save_rolls_back_startup_change() {
+        let roaming = TempDir::new().expect("roaming dir");
+        let local = TempDir::new().expect("local dir");
+        let paths = AppPaths::from_roots(roaming.path(), local.path());
+        let credentials = Arc::new(MemoryCredentialStore::default());
+        let startup = Arc::new(MemoryStartupIntegration::default());
+        let service =
+            ApplicationService::new_with_startup(paths.clone(), credentials, startup.clone())
+                .expect("service");
+        block_config_directory(&paths);
+
+        let result = service.set_start_with_windows(true);
+
+        assert!(result.is_err());
+        assert!(!startup.is_enabled().expect("startup state"));
+        assert!(
+            !service
+                .app_state()
+                .expect("service state")
+                .general_settings
+                .start_with_windows
+        );
+    }
+
+    #[test]
+    fn failed_config_save_rolls_back_credential_and_startup_changes() {
+        let roaming = TempDir::new().expect("roaming dir");
+        let local = TempDir::new().expect("local dir");
+        let paths = AppPaths::from_roots(roaming.path(), local.path());
+        let credentials = Arc::new(MemoryCredentialStore::default());
+        let startup = Arc::new(MemoryStartupIntegration::default());
+        let service = ApplicationService::new_with_startup(
+            paths.clone(),
+            credentials.clone(),
+            startup.clone(),
+        )
+        .expect("service");
+        service
+            .save_settings(settings_update(
+                "https://example.test/traffic?token=original",
+                false,
+            ))
+            .expect("initial settings");
+        let credential_key = service
+            .app_state()
+            .expect("state")
+            .selected_account
+            .expect("account")
+            .credential_key;
+        block_config_directory(&paths);
+
+        let result = service.save_settings(settings_update(
+            "https://example.test/traffic?token=replacement",
+            true,
+        ));
+
+        assert!(result.is_err());
+        assert_eq!(
+            credentials
+                .load_query_url(&credential_key)
+                .expect("rolled back credential")
+                .expose_secret(),
+            "https://example.test/traffic?token=original"
+        );
+        assert!(!startup.is_enabled().expect("startup state"));
+    }
+
+    #[test]
     fn startup_reconcile_persists_external_startup_state() {
         let roaming = TempDir::new().expect("roaming dir");
         let local = TempDir::new().expect("local dir");
@@ -580,5 +735,29 @@ mod tests {
         assert!(!paths.config_dir().exists());
         assert!(!paths.cache_dir().exists());
         assert!(!credentials.contains(&credential_key));
+    }
+
+    fn settings_update(query_url: &str, start_with_windows: bool) -> SettingsUpdate {
+        SettingsUpdate {
+            account_name: "Main JMS".to_string(),
+            just_my_socks_query_url: query_url.to_string(),
+            auto_refresh_enabled: true,
+            refresh_interval_minutes: 60,
+            request_timeout_seconds: 15,
+            traffic_unit: TrafficUnit::Decimal,
+            start_with_windows,
+            start_minimized: true,
+            close_to_tray: true,
+            theme_index: 0,
+            notifications_enabled: true,
+            low_remaining_percent: 20,
+            notify_after_consecutive_failures: 3,
+        }
+    }
+
+    fn block_config_directory(paths: &AppPaths) {
+        std::fs::remove_dir_all(paths.config_dir()).expect("remove config directory");
+        std::fs::write(paths.config_dir(), "blocks directory recreation")
+            .expect("replace config directory with file");
     }
 }

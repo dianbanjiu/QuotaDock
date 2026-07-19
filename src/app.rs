@@ -94,8 +94,17 @@ fn create_controller(window: &MainWindow, tray: &AppTray) -> Result<AppControlle
 }
 
 fn configure_window(window: &MainWindow, controller: &AppController) {
-    window.window().on_close_requested(|| {
-        info!("main window close requested; hiding to tray");
+    let controller_clone = controller.clone();
+    window.window().on_close_requested(move || {
+        if controller_clone.should_close_to_tray() {
+            info!("main window close requested; hiding to tray");
+        } else {
+            info!("main window close requested; exiting application");
+            controller_clone.shutdown();
+            if let Err(error) = slint::quit_event_loop() {
+                error!(?error, "failed to request Slint event loop shutdown");
+            }
+        }
         slint::CloseRequestResponse::HideWindow
     });
 

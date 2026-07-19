@@ -184,6 +184,10 @@ impl ConfigStore {
         })?;
         let config = self.decode(&bytes, &backup_path)?;
         self.save(&config)?;
+        fs::copy(&self.path, &backup_path).map_err(|source| ConfigError::Io {
+            path: backup_path,
+            source,
+        })?;
         Ok(Some(config))
     }
 
@@ -234,29 +238,71 @@ pub fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Con
     }
 
     if path.exists() {
-        fs::copy(path, &bak_path).map_err(|source| ConfigError::Io {
-            path: bak_path,
+        replace_existing_file(path, &tmp_path, &bak_path)
+    } else {
+        fs::rename(&tmp_path, path).map_err(|source| ConfigError::Io {
+            path: path.to_path_buf(),
+            source,
+        })
+    }
+}
+
+#[cfg(windows)]
+fn replace_existing_file(path: &Path, tmp_path: &Path, bak_path: &Path) -> Result<(), ConfigError> {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows::Win32::Storage::FileSystem::{REPLACE_FILE_FLAGS, ReplaceFileW};
+    use windows::core::PCWSTR;
+
+    if bak_path.exists() {
+        fs::remove_file(bak_path).map_err(|source| ConfigError::Io {
+            path: bak_path.to_path_buf(),
             source,
         })?;
     }
 
-    match fs::rename(&tmp_path, path) {
-        Ok(()) => Ok(()),
-        Err(_) if path.exists() => {
-            fs::remove_file(path).map_err(|source| ConfigError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
-            fs::rename(&tmp_path, path).map_err(|source| ConfigError::Io {
-                path: path.to_path_buf(),
-                source,
-            })
-        }
-        Err(source) => Err(ConfigError::Io {
-            path: path.to_path_buf(),
-            source,
-        }),
+    let path_wide = path
+        .as_os_str()
+        .encode_wide()
+        .chain([0])
+        .collect::<Vec<_>>();
+    let tmp_wide = tmp_path
+        .as_os_str()
+        .encode_wide()
+        .chain([0])
+        .collect::<Vec<_>>();
+    let bak_wide = bak_path
+        .as_os_str()
+        .encode_wide()
+        .chain([0])
+        .collect::<Vec<_>>();
+
+    unsafe {
+        ReplaceFileW(
+            PCWSTR(path_wide.as_ptr()),
+            PCWSTR(tmp_wide.as_ptr()),
+            PCWSTR(bak_wide.as_ptr()),
+            REPLACE_FILE_FLAGS(0),
+            None,
+            None,
+        )
     }
+    .map_err(|source| ConfigError::Io {
+        path: path.to_path_buf(),
+        source: std::io::Error::from_raw_os_error(source.code().0),
+    })
+}
+
+#[cfg(not(windows))]
+fn replace_existing_file(path: &Path, tmp_path: &Path, bak_path: &Path) -> Result<(), ConfigError> {
+    fs::copy(path, bak_path).map_err(|source| ConfigError::Io {
+        path: bak_path.to_path_buf(),
+        source,
+    })?;
+    fs::rename(tmp_path, path).map_err(|source| ConfigError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 fn backup_path(path: &Path) -> PathBuf {
@@ -357,9 +403,15 @@ mod tests {
         )
         .expect("write backup");
 
-        let loaded = ConfigStore::new(path).load_or_default().expect("restore");
+        let loaded = ConfigStore::new(path.clone())
+            .load_or_default()
+            .expect("restore");
 
         assert_eq!(loaded, backup);
+        let restored_backup = ConfigStore::new(path.with_extension("json.bak"))
+            .load()
+            .expect("restored backup remains valid");
+        assert_eq!(restored_backup, backup);
     }
 
     #[test]
@@ -377,7 +429,10 @@ mod tests {
 
         let loaded = store.load().expect("load second");
         assert_eq!(loaded, second);
-        assert!(path.with_extension("json.bak").exists());
+        let backup = ConfigStore::new(path.with_extension("json.bak"))
+            .load()
+            .expect("load backup");
+        assert_eq!(backup, first);
         assert!(!path.with_extension("json.tmp").exists());
     }
 

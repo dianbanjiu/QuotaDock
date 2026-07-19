@@ -10,7 +10,7 @@ The current implementation provides:
 - Slint main window and `SystemTrayIcon`.
 - Tray menu status for the current account, remaining traffic, estimated reset date, refresh, overview, settings, pause/resume, startup, and exit.
 - Preset tray icons for normal, warning, critical, and error states.
-- Window close requests hide the window instead of ending the process.
+- Window close requests hide to tray by default; disabling `Close to tray` makes the close button exit the application.
 - Windows named Mutex based single-instance guard with lightweight named-event activation of the primary window.
 - Basic `tracing` initialization.
 - Layered source directory skeleton.
@@ -72,7 +72,7 @@ Uninstall removes program files and the startup registry value. User configurati
 4. Use Test to validate the URL, then Save.
 5. Use Refresh Now from the window or tray menu for a manual refresh.
 
-The window close button hides to tray. Use Exit from the tray menu to stop the scheduler and release the single-instance guard.
+The window close button hides to tray while `Close to tray` is enabled. Disable it to make the close button exit, or use Exit from the tray menu; both exit paths stop the scheduler and release the single-instance guard.
 
 ## Privacy
 
@@ -112,14 +112,14 @@ To add another provider:
 
 Measured on Windows on 2026-07-19 using `target\release\quota-dock.exe` with temporary `APPDATA` and `LOCALAPPDATA`, no configured account:
 
-- Executable size: 11,369,984 bytes.
-- Installer size: 6,949,057 bytes.
-- Idle CPU over a 15 second sample: 0.000% of one core.
-- Working set: 81.78 MB.
-- Private memory: 80.19 MB.
-- Threads: 15.
-- Handles: 304.
-- TCP connections at 5 seconds and 20 seconds: 0.
+- Executable size: 11,371,008 bytes.
+- Installer size: 6,951,840 bytes.
+- Idle CPU over a 5 second sample after a 5 second warm-up: 0.000% of one core.
+- Working set: 114.17 MB.
+- Private memory: 119.08 MB.
+- Threads: 25.
+- Handles: 368.
+- TCP connections after the 10 second idle sample: 0.
 - Runtime files written during startup sample: `config.json` only.
 
 The memory result is above the initial 30 MB engineering target. The current measurement points to the GUI/runtime baseline rather than refresh scheduling or network activity; no high-frequency polling or idle network request was observed. Window-open latency, manual refresh resource deltas, and long-running tray stability require interactive validation with a real account.

@@ -11,6 +11,8 @@ use uuid::Uuid;
 
 use crate::domain::{AccountQueryState, SubscriptionAccount};
 use crate::services::ServiceError;
+use crate::services::app_service::SettingsUpdate;
+use crate::services::state::AppState;
 
 pub type RefreshSchedulerEventHandler = Arc<dyn Fn(RefreshSchedulerEvent) + Send + Sync>;
 
@@ -32,19 +34,50 @@ pub enum RefreshSchedulerEvent {
     Paused,
     Resumed,
     ConnectionTestFinished(Result<(), String>),
+    SettingsSaveFinished(Result<AppState, String>),
+    StartupChangeFinished(Result<AppState, String>),
     Stopped,
     Error(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum SchedulerCommand {
     RefreshNow(Uuid),
     RefreshAll,
     ReloadSettings,
     TestConnection(String),
+    SaveSettings(SettingsUpdate),
+    SetStartWithWindows(bool),
     Pause,
     Resume,
     Shutdown,
+}
+
+impl std::fmt::Debug for SchedulerCommand {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RefreshNow(account_id) => formatter
+                .debug_tuple("RefreshNow")
+                .field(account_id)
+                .finish(),
+            Self::RefreshAll => formatter.write_str("RefreshAll"),
+            Self::ReloadSettings => formatter.write_str("ReloadSettings"),
+            Self::TestConnection(_) => formatter
+                .debug_tuple("TestConnection")
+                .field(&"<redacted>")
+                .finish(),
+            Self::SaveSettings(update) => {
+                formatter.debug_tuple("SaveSettings").field(update).finish()
+            }
+            Self::SetStartWithWindows(enabled) => formatter
+                .debug_tuple("SetStartWithWindows")
+                .field(enabled)
+                .finish(),
+            Self::Pause => formatter.write_str("Pause"),
+            Self::Resume => formatter.write_str("Resume"),
+            Self::Shutdown => formatter.write_str("Shutdown"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +98,8 @@ pub trait RefreshExecutor: Send + Sync {
     fn refresh_schedule_config(&self) -> Result<RefreshScheduleConfig, ServiceError>;
     async fn refresh_account(&self, account_id: Uuid) -> Result<AccountQueryState, ServiceError>;
     async fn test_connection(&self, query_url: String) -> Result<(), ServiceError>;
+    fn save_settings(&self, update: SettingsUpdate) -> Result<AppState, ServiceError>;
+    fn set_start_with_windows(&self, enabled: bool) -> Result<AppState, ServiceError>;
 }
 
 pub struct RefreshScheduler {
@@ -123,6 +158,14 @@ impl RefreshScheduler {
 
     pub fn test_connection(&self, query_url: String) {
         self.send_command(SchedulerCommand::TestConnection(query_url));
+    }
+
+    pub fn save_settings(&self, update: SettingsUpdate) {
+        self.send_command(SchedulerCommand::SaveSettings(update));
+    }
+
+    pub fn set_start_with_windows(&self, enabled: bool) {
+        self.send_command(SchedulerCommand::SetStartWithWindows(enabled));
     }
 
     pub fn pause(&self) {
@@ -285,6 +328,25 @@ impl SchedulerRuntime {
             }
             SchedulerCommand::TestConnection(query_url) => {
                 self.start_connection_test(query_url);
+                false
+            }
+            SchedulerCommand::SaveSettings(update) => {
+                let result = self
+                    .executor
+                    .save_settings(update)
+                    .map_err(|error| error.to_string());
+                if result.is_ok() {
+                    self.reload_settings();
+                }
+                (self.events)(RefreshSchedulerEvent::SettingsSaveFinished(result));
+                false
+            }
+            SchedulerCommand::SetStartWithWindows(enabled) => {
+                let result = self
+                    .executor
+                    .set_start_with_windows(enabled)
+                    .map_err(|error| error.to_string());
+                (self.events)(RefreshSchedulerEvent::StartupChangeFinished(result));
                 false
             }
             SchedulerCommand::Pause => {
@@ -517,6 +579,40 @@ mod tests {
         assert!(runtime.handle_command(SchedulerCommand::Shutdown));
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn settings_and_startup_commands_run_through_scheduler_runtime() {
+        let executor = Arc::new(FakeExecutor::new(Vec::new()));
+        let events = CapturedEvents::default();
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let mut runtime = runtime(executor.clone(), events.handler(), sender, receiver);
+
+        assert!(!runtime.handle_command(SchedulerCommand::SaveSettings(settings_update())));
+        assert!(!runtime.handle_command(SchedulerCommand::SetStartWithWindows(true)));
+
+        assert_eq!(executor.settings_save_count(), 1);
+        assert_eq!(executor.startup_changes(), vec![true]);
+        assert!(events.contains_settings_save_finished());
+        assert!(events.contains_startup_change_finished());
+    }
+
+    #[test]
+    fn scheduler_command_debug_redacts_query_urls() {
+        let query_url = "https://example.test/traffic?token=top-secret";
+
+        let test_debug = format!(
+            "{:?}",
+            SchedulerCommand::TestConnection(query_url.to_string())
+        );
+        let mut update = settings_update();
+        update.just_my_socks_query_url = query_url.to_string();
+        let save_debug = format!("{:?}", SchedulerCommand::SaveSettings(update));
+
+        assert!(!test_debug.contains(query_url));
+        assert!(!save_debug.contains(query_url));
+        assert!(test_debug.contains("<redacted>"));
+        assert!(save_debug.contains("<redacted>"));
+    }
+
     fn runtime(
         executor: Arc<FakeExecutor>,
         events: RefreshSchedulerEventHandler,
@@ -555,6 +651,24 @@ mod tests {
         }
     }
 
+    fn settings_update() -> SettingsUpdate {
+        SettingsUpdate {
+            account_name: "Test".to_string(),
+            just_my_socks_query_url: String::new(),
+            auto_refresh_enabled: true,
+            refresh_interval_minutes: 60,
+            request_timeout_seconds: 15,
+            traffic_unit: crate::domain::TrafficUnit::Decimal,
+            start_with_windows: false,
+            start_minimized: true,
+            close_to_tray: true,
+            theme_index: 0,
+            notifications_enabled: true,
+            low_remaining_percent: 20,
+            notify_after_consecutive_failures: 3,
+        }
+    }
+
     fn snapshot(account_id: Uuid) -> crate::domain::TrafficSnapshot {
         crate::domain::TrafficSnapshot {
             account_id,
@@ -575,6 +689,8 @@ mod tests {
         accounts: Mutex<Vec<SubscriptionAccount>>,
         counts: Mutex<HashMap<Uuid, usize>>,
         result: Mutex<Option<AccountQueryState>>,
+        settings_save_count: Mutex<usize>,
+        startup_changes: Mutex<Vec<bool>>,
         pending: bool,
     }
 
@@ -584,6 +700,8 @@ mod tests {
                 accounts: Mutex::new(accounts),
                 counts: Mutex::new(HashMap::new()),
                 result: Mutex::new(None),
+                settings_save_count: Mutex::new(0),
+                startup_changes: Mutex::new(Vec::new()),
                 pending: false,
             }
         }
@@ -609,6 +727,20 @@ mod tests {
                 .get(&account_id)
                 .copied()
                 .unwrap_or(0)
+        }
+
+        fn settings_save_count(&self) -> usize {
+            *self
+                .settings_save_count
+                .lock()
+                .expect("settings save count lock")
+        }
+
+        fn startup_changes(&self) -> Vec<bool> {
+            self.startup_changes
+                .lock()
+                .expect("startup changes lock")
+                .clone()
         }
     }
 
@@ -648,6 +780,30 @@ mod tests {
         async fn test_connection(&self, _query_url: String) -> Result<(), ServiceError> {
             Ok(())
         }
+
+        fn save_settings(&self, _update: SettingsUpdate) -> Result<AppState, ServiceError> {
+            *self
+                .settings_save_count
+                .lock()
+                .expect("settings save count lock") += 1;
+            Err(ServiceError::Config(
+                crate::infrastructure::config_store::ConfigError::Migration(
+                    "settings save is not configured for this test".to_string(),
+                ),
+            ))
+        }
+
+        fn set_start_with_windows(&self, enabled: bool) -> Result<AppState, ServiceError> {
+            self.startup_changes
+                .lock()
+                .expect("startup changes lock")
+                .push(enabled);
+            Err(ServiceError::Config(
+                crate::infrastructure::config_store::ConfigError::Migration(
+                    "startup change is not configured for this test".to_string(),
+                ),
+            ))
+        }
     }
 
     #[derive(Default)]
@@ -669,6 +825,22 @@ mod tests {
                 .expect("events lock")
                 .iter()
                 .any(|event| matches!(event, RefreshSchedulerEvent::SettingsReloaded))
+        }
+
+        fn contains_settings_save_finished(&self) -> bool {
+            self.events
+                .lock()
+                .expect("events lock")
+                .iter()
+                .any(|event| matches!(event, RefreshSchedulerEvent::SettingsSaveFinished(Err(_))))
+        }
+
+        fn contains_startup_change_finished(&self) -> bool {
+            self.events
+                .lock()
+                .expect("events lock")
+                .iter()
+                .any(|event| matches!(event, RefreshSchedulerEvent::StartupChangeFinished(Err(_))))
         }
 
         fn contains_started(&self, account_id: Uuid) -> bool {

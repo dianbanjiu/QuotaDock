@@ -17,7 +17,6 @@ pub struct AppController {
 }
 
 struct AppControllerInner {
-    service: Arc<ApplicationService>,
     ui: slint::Weak<MainWindow>,
     tray: slint::Weak<AppTray>,
     state: Mutex<AppState>,
@@ -34,7 +33,6 @@ impl AppController {
         let executor: Arc<dyn RefreshExecutor> = service.clone();
         let ui_weak = ui.clone();
         let tray_weak = tray.clone();
-        let service_for_inner = service.clone();
         let inner = Arc::new_cyclic(|weak: &std::sync::Weak<AppControllerInner>| {
             let weak_for_events = weak.clone();
             let events = Arc::new(move |event| {
@@ -43,7 +41,6 @@ impl AppController {
                 }
             });
             AppControllerInner {
-                service: service_for_inner,
                 ui: ui_weak,
                 tray: tray_weak,
                 state: Mutex::new(state),
@@ -116,6 +113,14 @@ impl AppController {
                 .unwrap_or(true)
     }
 
+    pub fn should_close_to_tray(&self) -> bool {
+        self.inner
+            .state
+            .lock()
+            .map(|state| state.general_settings.close_to_tray)
+            .unwrap_or(true)
+    }
+
     pub fn toggle_auto_refresh_pause(&self) {
         let Ok(state) = self.inner.state.lock() else {
             return;
@@ -144,19 +149,8 @@ impl AppController {
             .map(|state| !state.general_settings.start_with_windows)
             .unwrap_or(false);
 
-        match self.inner.service.set_start_with_windows(enabled) {
-            Ok(mut state) => {
-                state.status_message = if enabled {
-                    "Start with Windows enabled".to_string()
-                } else {
-                    "Start with Windows disabled".to_string()
-                };
-                self.replace_state(state);
-            }
-            Err(error) => {
-                self.set_status_message(format!("Startup setting failed: {error}"));
-            }
-        }
+        self.set_status_message("Updating startup setting...".to_string());
+        self.inner.scheduler.set_start_with_windows(enabled);
     }
 
     pub fn save_settings_from_ui(&self) {
@@ -187,16 +181,8 @@ impl AppController {
             ),
         };
 
-        match self.inner.service.save_settings(update) {
-            Ok(mut state) => {
-                state.status_message = "Settings saved".to_string();
-                self.replace_state(state);
-                self.inner.scheduler.reload_settings();
-            }
-            Err(error) => {
-                self.set_status_message(format!("Settings save failed: {error}"));
-            }
-        }
+        self.set_status_message("Saving settings...".to_string());
+        self.inner.scheduler.save_settings(update);
     }
 
     pub fn test_connection_from_ui(&self) {
@@ -225,10 +211,6 @@ impl AppController {
             return;
         };
         invoke_state_sync(&self.inner, state);
-    }
-
-    fn replace_state(&self, state: AppState) {
-        replace_state_inner(&self.inner, state);
     }
 
     fn set_status_message(&self, status_message: String) {
@@ -269,6 +251,24 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
         }
         RefreshSchedulerEvent::ConnectionTestFinished(Err(error)) => {
             set_status_message_inner(inner, format!("Connection test failed: {error}"));
+        }
+        RefreshSchedulerEvent::SettingsSaveFinished(Ok(mut state)) => {
+            state.status_message = "Settings saved".to_string();
+            replace_state_inner(inner, state);
+        }
+        RefreshSchedulerEvent::SettingsSaveFinished(Err(error)) => {
+            set_status_message_inner(inner, format!("Settings save failed: {error}"));
+        }
+        RefreshSchedulerEvent::StartupChangeFinished(Ok(mut state)) => {
+            state.status_message = if state.general_settings.start_with_windows {
+                "Start with Windows enabled".to_string()
+            } else {
+                "Start with Windows disabled".to_string()
+            };
+            replace_state_inner(inner, state);
+        }
+        RefreshSchedulerEvent::StartupChangeFinished(Err(error)) => {
+            set_status_message_inner(inner, format!("Startup setting failed: {error}"));
         }
         RefreshSchedulerEvent::Stopped => {}
         RefreshSchedulerEvent::Error(error) => {
@@ -326,7 +326,6 @@ fn set_refresh_pause_state_inner(inner: &AppControllerInner, paused: bool, statu
 fn invoke_state_sync(inner: &AppControllerInner, state: AppState) {
     let ui = inner.ui.clone();
     let tray = inner.tray.clone();
-    let fallback_state = state.clone();
     let result = slint::invoke_from_event_loop(move || {
         if let Some(window) = ui.upgrade() {
             apply_state_to_window(&window, &state);
@@ -336,12 +335,8 @@ fn invoke_state_sync(inner: &AppControllerInner, state: AppState) {
         }
     });
 
-    let invoke_failed = result.is_err();
-    if invoke_failed && let Some(window) = inner.ui.upgrade() {
-        apply_state_to_window(&window, &fallback_state);
-    }
-    if invoke_failed && let Some(tray) = inner.tray.upgrade() {
-        apply_state_to_tray(&tray, &fallback_state);
+    if let Err(error) = result {
+        tracing::error!(?error, "failed to queue UI state synchronization");
     }
 }
 

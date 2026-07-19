@@ -88,7 +88,7 @@ export component AccountDetailsPage inherits Rectangle {
             }
             Button { text: Strings.edit; clicked => { root.edit-requested(root.account.id); } }
             IconButton {
-                icon: "⋯";
+                icon: @image-url("../../assets/icons/more.svg");
                 tooltip: Strings.more;
                 activated => { root.actions-open = !root.actions-open; }
             }
@@ -173,7 +173,7 @@ export component AccountDetailsPage inherits Rectangle {
                         spacing: 7px;
                         DetailRow { label: Strings.status; value: root.account.status-text; }
                         DetailRow { label: Strings.estimated-reset; value: root.account.estimated-reset-text; }
-                        DetailRow { label: Strings.last-success; value: root.account.last-updated-text; }
+                        DetailRow { label: Strings.last-success; value: root.account.last-updated-full-text; }
                         DetailRow { label: Strings.recent-error; value: root.account.recent-error-text; }
                     }
                 }

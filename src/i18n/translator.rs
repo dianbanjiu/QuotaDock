@@ -129,7 +129,6 @@ pub enum Key {
     StatusAutoRefreshDisabled,
     StatusUpdatingStartup,
     StatusSavingChanges,
-    StatusRefreshFinished,
     StatusScheduleUpdated,
     StatusAutoRefreshPaused,
     StatusAutoRefreshResumed,
@@ -551,12 +550,6 @@ entries!(
         "Saving changes...",
         "正在保存更改...",
         "正在儲存變更..."
-    ),
-    (
-        StatusRefreshFinished,
-        "Refresh finished",
-        "刷新完成",
-        "重新整理完成"
     ),
     (
         StatusScheduleUpdated,

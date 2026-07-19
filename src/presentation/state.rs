@@ -25,7 +25,10 @@ pub struct AccountCardViewModel {
     pub remaining_percent_text: String,
     pub usage_ratio: f32,
     pub estimated_reset_text: String,
+    /// Compact relative time shown in the overview card.
     pub last_updated_text: String,
+    /// Full local timestamp used by tooltips and the details page.
+    pub last_updated_full_text: String,
     pub recent_error_text: String,
     pub is_refreshing: bool,
     pub has_snapshot: bool,

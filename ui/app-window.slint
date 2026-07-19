@@ -108,7 +108,6 @@ export component MainWindow inherits Window {
                 width: parent.width - 2 * self.x;
                 height: parent.height - self.y - 20px;
                 accounts: root.overview-accounts;
-                status-message: root.status-message;
                 add-account-requested => { root.add-account-requested(); }
                 refresh-account-requested(id) => { root.refresh-account-requested(id); }
                 open-account-requested(id) => { root.view-account-details-requested(id); }

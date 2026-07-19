@@ -1,7 +1,7 @@
 import { Theme } from "../theme/tokens.slint";
 
 export component IconButton inherits FocusScope {
-    in property <string> icon;
+    in property <image> icon;
     in property <string> tooltip;
     in property <bool> danger: false;
     callback activated();
@@ -27,13 +27,14 @@ export component IconButton inherits FocusScope {
         border-color: root.has-focus ? Theme.normal-accent : Theme.border;
         background: !root.enabled ? Theme.surface-muted : touch.has-hover ? Theme.toolbar-hover : Theme.surface;
 
-        Text {
-            text: root.icon;
-            color: !root.enabled ? Theme.text-disabled : root.danger ? Theme.error-accent : Theme.text-primary;
-            font-size: 16px;
-            font-weight: 500;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 17px;
+            height: 17px;
+            source: root.icon;
+            colorize: !root.enabled ? Theme.text-disabled : root.danger ? Theme.error-accent : Theme.text-primary;
+            image-fit: contain;
         }
 
         touch := TouchArea {
@@ -48,7 +49,7 @@ export component IconButton inherits FocusScope {
 
     Rectangle {
         visible: touch.has-hover && root.tooltip != "";
-        x: (parent.width - self.width) / 2;
+        x: parent.width - self.width;
         y: -34px;
         width: tooltip-text.preferred-width + 16px;
         height: 27px;

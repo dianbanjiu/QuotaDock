@@ -4,6 +4,7 @@ import { Strings } from "../i18n/strings.slint";
 
 component ToolbarButton inherits FocusScope {
     in property <string> title;
+    in property <image> icon;
     in property <string> tooltip;
     in property <bool> primary: false;
     in property <bool> round: false;
@@ -31,14 +32,29 @@ component ToolbarButton inherits FocusScope {
             : root.primary ? (touch.has-hover ? Theme.primary-hover : Theme.normal-accent)
             : touch.has-hover ? Theme.toolbar-hover : Theme.surface;
 
-        Text {
-            text: root.title;
-            color: !root.enabled ? Theme.text-disabled : root.primary ? Theme.text-on-accent : Theme.text-primary;
-            font-size: Theme.body-font-size;
-            font-weight: root.primary ? 600 : 500;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            overflow: elide;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            padding-left: 8px;
+            padding-right: 8px;
+
+            Image {
+                width: 17px;
+                height: 17px;
+                source: root.icon;
+                colorize: !root.enabled ? Theme.text-disabled : root.primary ? Theme.text-on-accent : Theme.text-primary;
+                image-fit: contain;
+            }
+
+            Text {
+                visible: root.title != "";
+                text: root.title;
+                color: !root.enabled ? Theme.text-disabled : root.primary ? Theme.text-on-accent : Theme.text-primary;
+                font-size: Theme.body-font-size;
+                font-weight: root.primary ? 600 : 500;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
 
         touch := TouchArea {
@@ -121,17 +137,19 @@ export component TopToolbar inherits Rectangle {
 
         ToolbarButton {
             visible: root.current-page != 3;
-            width: root.current-page == 3 ? 0px : 124px;
-            title: root.is-refreshing ? Strings.refreshing : "↻ " + Strings.refresh-all;
+            width: root.current-page == 3 ? 0px : 142px;
+            title: root.is-refreshing ? Strings.refreshing : Strings.refresh-all;
+            icon: @image-url("../../assets/icons/refresh-all.svg");
             tooltip: Strings.refresh-all;
-            enabled: root.has-enabled-accounts;
+            enabled: root.has-enabled-accounts && !root.is-refreshing;
             activated => { root.refresh-all-requested(); }
         }
 
         ToolbarButton {
             visible: root.current-page != 3;
             width: root.current-page == 3 ? 0px : Theme.action-size;
-            title: "+";
+            title: "";
+            icon: @image-url("../../assets/icons/add.svg");
             tooltip: Strings.add-account;
             primary: true;
             round: true;

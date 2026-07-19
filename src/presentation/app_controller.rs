@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -24,6 +27,7 @@ struct AppControllerInner {
     ui: slint::Weak<MainWindow>,
     tray: slint::Weak<AppTray>,
     state: Mutex<AppState>,
+    global_refreshing: AtomicBool,
     service: Arc<ApplicationService>,
     scheduler: RefreshScheduler,
     pending_settings_state: Mutex<
@@ -55,6 +59,7 @@ impl AppController {
                 ui: ui_weak,
                 tray: tray_weak,
                 state: Mutex::new(state),
+                global_refreshing: AtomicBool::new(false),
                 service: service.clone(),
                 pending_settings_state: Mutex::new(None),
                 scheduler: RefreshScheduler::start(
@@ -247,10 +252,14 @@ impl AppController {
     }
 
     pub fn refresh_all(&self) {
+        self.inner.global_refreshing.store(true, Ordering::Relaxed);
+        self.sync_current_state();
         self.inner.scheduler.refresh_all();
     }
 
     pub fn show_overview(&self) {
+        // Rebuild relative timestamps when the page is opened without introducing a timer.
+        self.sync_current_state();
         if let Some(window) = self.inner.ui.upgrade() {
             window.set_current_page(0);
             show_window(&window);
@@ -380,23 +389,13 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
     let locale = current_locale(inner);
     match event {
         RefreshSchedulerEvent::RefreshStarted(account_id) => {
-            set_account_refreshing_inner(
-                inner,
-                account_id,
-                true,
-                translate(locale, Key::Refreshing).to_string(),
-            );
+            set_account_refreshing_inner(inner, account_id, true);
         }
         RefreshSchedulerEvent::RefreshFinished {
             account_id,
             query_state,
         } => {
-            replace_account_state_inner(
-                inner,
-                account_id,
-                query_state,
-                translate(locale, Key::StatusRefreshFinished).to_string(),
-            );
+            replace_account_state_inner(inner, account_id, query_state);
         }
         RefreshSchedulerEvent::SettingsReloaded => {
             set_status_message_inner(
@@ -529,7 +528,6 @@ fn replace_account_state_inner(
     inner: &AppControllerInner,
     account_id: uuid::Uuid,
     query_state: AccountQueryState,
-    status_message: String,
 ) {
     let Ok(mut state) = inner.state.lock() else {
         return;
@@ -543,7 +541,10 @@ fn replace_account_state_inner(
     };
     account.query = query_state;
     account.is_refreshing = false;
-    state.status_message = status_message;
+    state.status_message.clear();
+    if !state.accounts.iter().any(|account| account.is_refreshing) {
+        inner.global_refreshing.store(false, Ordering::Relaxed);
+    }
     invoke_state_sync(inner, state.clone());
 }
 
@@ -551,7 +552,6 @@ fn set_account_refreshing_inner(
     inner: &AppControllerInner,
     account_id: uuid::Uuid,
     is_refreshing: bool,
-    status_message: String,
 ) {
     let Ok(mut state) = inner.state.lock() else {
         return;
@@ -564,7 +564,7 @@ fn set_account_refreshing_inner(
         return;
     };
     account.is_refreshing = is_refreshing;
-    state.status_message = status_message;
+    state.status_message.clear();
     invoke_state_sync(inner, state.clone());
 }
 
@@ -596,9 +596,10 @@ fn set_refresh_pause_state_inner(inner: &AppControllerInner, paused: bool, statu
 fn invoke_state_sync(inner: &AppControllerInner, state: AppState) {
     let ui = inner.ui.clone();
     let tray = inner.tray.clone();
+    let global_refreshing = inner.global_refreshing.load(Ordering::Relaxed);
     let result = slint::invoke_from_event_loop(move || {
         if let Some(window) = ui.upgrade() {
-            apply_state_to_window(&window, &state);
+            apply_state_to_window(&window, &state, global_refreshing);
         }
         if let Some(tray) = tray.upgrade() {
             apply_state_to_tray(&tray, &state);
@@ -727,7 +728,7 @@ fn invoke_settings_saving(inner: &AppControllerInner, is_saving: bool) {
     }
 }
 
-fn apply_state_to_window(window: &MainWindow, state: &AppState) {
+fn apply_state_to_window(window: &MainWindow, state: &AppState, global_refreshing: bool) {
     let cards = state
         .accounts
         .iter()
@@ -740,7 +741,7 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
         })
         .collect::<Vec<_>>();
     window.set_toolbar_has_enabled_accounts(cards.iter().any(|card| card.enabled));
-    window.set_toolbar_is_refreshing(cards.iter().any(|card| card.is_refreshing));
+    window.set_toolbar_is_refreshing(global_refreshing);
     let detail = state.selected_account_id.and_then(|selected_id| {
         cards
             .iter()
@@ -845,6 +846,7 @@ fn account_card_data(
         usage_ratio: view.usage_ratio,
         estimated_reset_text: view.estimated_reset_text.into(),
         last_updated_text: view.last_updated_text.into(),
+        last_updated_full_text: view.last_updated_full_text.into(),
         recent_error_text: view.recent_error_text.into(),
         is_refreshing: view.is_refreshing,
         has_snapshot: view.has_snapshot,
@@ -1190,6 +1192,11 @@ mod tests {
             "總覽"
         );
 
+        apply_state_to_window(&window, &state, false);
+        assert!(!window.get_toolbar_is_refreshing());
+        apply_state_to_window(&window, &state, true);
+        assert!(window.get_toolbar_is_refreshing());
+
         assert_ui_layout_matrix(&window);
     }
 
@@ -1199,6 +1206,7 @@ mod tests {
         let navigation = include_str!("../../ui/components/navigation-tabs.slint");
         let toolbar = include_str!("../../ui/components/top-toolbar.slint");
         let account_item = include_str!("../../ui/components/account-list-item.slint");
+        let icon_button = include_str!("../../ui/components/icon-button.slint");
         let progress = include_str!("../../ui/components/traffic-progress.slint");
         let overview = include_str!("../../ui/pages/overview-page.slint");
         let details = include_str!("../../ui/pages/account-details-page.slint");
@@ -1217,14 +1225,33 @@ mod tests {
         assert!(navigation.contains("accessible-role: button"));
         assert!(toolbar.contains("refresh-all-requested"));
         assert!(toolbar.contains("add-account-requested"));
+        assert!(toolbar.contains("assets/icons/refresh-all.svg"));
+        assert!(toolbar.contains("assets/icons/add.svg"));
         assert!(account_item.contains("height: Theme.account-card-height"));
         assert!(account_item.contains("ProviderIcon"));
         assert!(account_item.contains("IconButton"));
+        assert!(account_item.contains("min-width: 180px"));
+        assert!(account_item.contains("root.data.name"));
+        assert!(account_item.contains("last-updated-full-text"));
+        assert!(account_item.contains("assets/icons/refresh.svg"));
+        assert!(account_item.contains("assets/icons/edit.svg"));
+        assert!(account_item.contains("assets/icons/more.svg"));
+        assert!(!account_item.contains('↻'));
+        assert!(!account_item.contains('✎'));
+        assert!(!account_item.contains('⋯'));
+        assert!(icon_button.contains("in property <image> icon"));
+        assert!(icon_button.contains("accessible-label: root.tooltip"));
         assert!(progress.contains("x: 0px"));
         assert!(progress.contains("root.usage-ratio > 1 ? 1"));
-        assert!(overview.contains("viewport-height: max(self.visible-height"));
+        assert!(overview.contains("root.accounts.length * Theme.account-card-height"));
+        assert!(overview.contains("ScrollBarPolicy.as-needed"));
+        assert!(overview.contains("Theme.account-list-bottom-padding"));
+        assert!(overview.contains("content-region := Rectangle"));
+        assert!(!overview.contains("VerticalBox"));
         assert!(overview.contains("width: account-scroll.visible-width"));
         assert!(overview.contains("alignment: start"));
+        assert!(!overview.contains("status-message"));
+        assert!(!overview.contains("max(self.visible-height"));
         assert!(!overview.contains("visible-width - 14px"));
         assert_eq!(overview.matches("vertical-stretch: 1").count(), 1);
         assert!(account_item.contains("parent.width - self.width - Theme.card-padding"));
@@ -1245,6 +1272,7 @@ mod tests {
             navigation,
             toolbar,
             account_item,
+            icon_button,
             progress,
             overview,
             details,
@@ -1259,10 +1287,21 @@ mod tests {
         for scrollable_page in [overview, details, editor, settings] {
             assert!(scrollable_page.contains("ScrollView"));
         }
+
+        for icon in [
+            &include_bytes!("../../assets/icons/refresh.svg")[..],
+            &include_bytes!("../../assets/icons/edit.svg")[..],
+            &include_bytes!("../../assets/icons/more.svg")[..],
+            &include_bytes!("../../assets/icons/add.svg")[..],
+            &include_bytes!("../../assets/icons/refresh-all.svg")[..],
+        ] {
+            assert!(icon.starts_with(b"<svg"));
+            assert!(icon.len() > 100);
+        }
     }
 
     fn assert_ui_layout_matrix(window: &MainWindow) {
-        for (width, height) in [(760, 500), (1000, 680), (1200, 760)] {
+        for (width, height) in [(760, 500), (950, 680), (1200, 760)] {
             window
                 .window()
                 .set_size(slint::PhysicalSize::new(width, height));
@@ -1300,7 +1339,8 @@ mod tests {
             remaining_percent_text: "74.28%".into(),
             usage_ratio: 0.2572,
             estimated_reset_text: "2026-08-06 00:00".into(),
-            last_updated_text: "2026-07-19 12:00".into(),
+            last_updated_text: "3 minutes ago".into(),
+            last_updated_full_text: "2026-07-19 12:00".into(),
             recent_error_text: "-".into(),
             has_snapshot: true,
             has_valid_usage: true,

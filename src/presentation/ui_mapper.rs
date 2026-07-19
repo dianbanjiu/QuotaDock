@@ -212,9 +212,10 @@ fn snapshot_state(
         usage_ratio,
         estimated_reset_text: snapshot
             .estimated_next_reset_at
-            .map(format_local_datetime)
+            .map(format_reset_date)
             .unwrap_or_else(|| translate(locale, Key::Unknown).to_string()),
-        last_updated_text: format_utc_datetime(snapshot.fetched_at),
+        last_updated_text: format_relative_update_time(snapshot.fetched_at, Utc::now(), locale),
+        last_updated_full_text: format_utc_datetime(snapshot.fetched_at),
         recent_error_text: stale_error.cloned().unwrap_or_else(|| "-".to_string()),
         is_refreshing,
         has_snapshot: true,
@@ -244,6 +245,7 @@ fn empty_card(
         usage_ratio: 0.0,
         estimated_reset_text: "-".to_string(),
         last_updated_text: "-".to_string(),
+        last_updated_full_text: "-".to_string(),
         recent_error_text: "-".to_string(),
         is_refreshing,
         has_snapshot: false,
@@ -300,10 +302,6 @@ fn format_reset_date(value: DateTime<Local>) -> String {
     value.format("%Y-%m-%d").to_string()
 }
 
-fn format_local_datetime(value: DateTime<Local>) -> String {
-    value.format("%Y-%m-%d %H:%M").to_string()
-}
-
 fn format_utc_datetime(value: DateTime<Utc>) -> String {
     value
         .with_timezone(&Local)
@@ -311,9 +309,60 @@ fn format_utc_datetime(value: DateTime<Utc>) -> String {
         .to_string()
 }
 
+fn format_relative_update_time(value: DateTime<Utc>, now: DateTime<Utc>, locale: Locale) -> String {
+    let elapsed = now.signed_duration_since(value);
+    let seconds = elapsed.num_seconds().max(0);
+    if seconds < 60 {
+        return match locale {
+            Locale::ZhCn => "刚刚更新",
+            Locale::ZhTw => "剛剛更新",
+            Locale::En => "Just updated",
+        }
+        .to_string();
+    }
+
+    let minutes = elapsed.num_minutes().max(1);
+    if minutes < 60 {
+        return match locale {
+            Locale::ZhCn => format!("{minutes} 分钟前"),
+            Locale::ZhTw => format!("{minutes} 分鐘前"),
+            Locale::En if minutes == 1 => "1 minute ago".to_string(),
+            Locale::En => format!("{minutes} minutes ago"),
+        };
+    }
+
+    let local_value = value.with_timezone(&Local);
+    let local_now = now.with_timezone(&Local);
+    if local_now.date_naive().pred_opt() == Some(local_value.date_naive()) {
+        let time = local_value.format("%H:%M");
+        return match locale {
+            Locale::ZhCn => format!("昨天 {time}"),
+            Locale::ZhTw => format!("昨天 {time}"),
+            Locale::En => format!("Yesterday {time}"),
+        };
+    }
+
+    let hours = elapsed.num_hours().max(1);
+    if hours < 24 {
+        return match locale {
+            Locale::ZhCn => format!("{hours} 小时前"),
+            Locale::ZhTw => format!("{hours} 小時前"),
+            Locale::En if hours == 1 => "1 hour ago".to_string(),
+            Locale::En => format!("{hours} hours ago"),
+        };
+    }
+
+    let days = elapsed.num_days().max(1);
+    match locale {
+        Locale::ZhCn | Locale::ZhTw => format!("{days} 天前"),
+        Locale::En if days == 1 => "1 day ago".to_string(),
+        Locale::En => format!("{days} days ago"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use chrono::{Local, TimeZone, Utc};
+    use chrono::{Duration, Local, TimeZone, Utc};
     use uuid::Uuid;
 
     use super::*;
@@ -331,6 +380,49 @@ mod tests {
         assert_eq!(format_ratio(0.2443785149), "24.44%");
         assert_eq!(format_ratio(0.0), "0.00%");
         assert_eq!(format_ratio(1.25), "125.00%");
+    }
+
+    #[test]
+    fn formats_relative_update_times_without_second_level_refresh() {
+        let now = local_datetime(2026, 7, 20, 10, 0).with_timezone(&Utc);
+        let yesterday = local_datetime(2026, 7, 19, 22, 30).with_timezone(&Utc);
+
+        assert_eq!(
+            format_relative_update_time(now - Duration::seconds(20), now, Locale::ZhCn),
+            "刚刚更新"
+        );
+        assert_eq!(
+            format_relative_update_time(now - Duration::minutes(3), now, Locale::ZhTw),
+            "3 分鐘前"
+        );
+        assert_eq!(
+            format_relative_update_time(now - Duration::hours(2), now, Locale::En),
+            "2 hours ago"
+        );
+        assert_eq!(
+            format_relative_update_time(yesterday, now, Locale::En),
+            "Yesterday 22:30"
+        );
+    }
+
+    #[test]
+    fn account_card_preserves_long_names_and_full_update_tooltips() {
+        let mut account = account();
+        account.name = "Just My Socks primary subscription account".to_string();
+
+        let view = account_card_view_model(
+            &account,
+            &AccountQueryState::Available(snapshot(account.id)),
+            TrafficUnit::Decimal,
+            false,
+            Locale::En,
+        );
+
+        assert_eq!(view.name, account.name);
+        assert!(!view.name.contains("..."));
+        assert_eq!(view.estimated_reset_text, "2026-08-06");
+        assert_ne!(view.last_updated_text, view.last_updated_full_text);
+        assert_eq!(view.last_updated_full_text.len(), 16);
     }
 
     #[test]
@@ -595,6 +687,13 @@ mod tests {
             enabled: true,
             credential_key: "credential".to_string(),
             refresh_interval_minutes: None,
+        }
+    }
+
+    fn local_datetime(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
+        match Local.with_ymd_and_hms(year, month, day, hour, minute, 0) {
+            chrono::LocalResult::Single(value) | chrono::LocalResult::Ambiguous(value, _) => value,
+            chrono::LocalResult::None => panic!("valid local test timestamp"),
         }
     }
 

@@ -1,4 +1,5 @@
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export component TrafficHistoryPlaceholder inherits Rectangle {
     height: 118px;
@@ -12,14 +13,14 @@ export component TrafficHistoryPlaceholder inherits Rectangle {
         spacing: 8px;
 
         Text {
-            text: "Traffic History";
+            text: Strings.traffic-history;
             font-size: 16px;
             font-weight: 700;
             color: Theme.text-primary;
         }
 
         Text {
-            text: "Historical traffic data is not available yet.";
+            text: Strings.history-unavailable;
             font-size: 13px;
             color: Theme.text-secondary;
         }

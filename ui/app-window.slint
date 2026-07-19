@@ -8,6 +8,8 @@ import { AccountEditorPage } from "pages/account-editor-page.slint";
 import { SettingsPage } from "pages/settings-page.slint";
 export { Theme } from "theme/tokens.slint";
 import { Theme } from "theme/tokens.slint";
+export { Strings } from "i18n/strings.slint";
+import { Strings } from "i18n/strings.slint";
 
 export component MainWindow inherits Window {
     title: "QuotaDock";
@@ -56,6 +58,7 @@ export component MainWindow inherits Window {
     in-out property <bool> settings-start-minimized: true;
     in-out property <bool> settings-close-to-tray: true;
     in-out property <int> settings-theme-index: 0;
+    in-out property <int> settings-locale-index: 0;
     in-out property <bool> settings-notifications-enabled: true;
     in-out property <string> settings-low-threshold: "20";
     in-out property <string> settings-critical-threshold: "10";
@@ -166,6 +169,7 @@ export component MainWindow inherits Window {
                 start-minimized <=> root.settings-start-minimized;
                 close-to-tray <=> root.settings-close-to-tray;
                 theme-index <=> root.settings-theme-index;
+                locale-index <=> root.settings-locale-index;
                 notifications-enabled <=> root.settings-notifications-enabled;
                 low-threshold <=> root.settings-low-threshold;
                 critical-threshold <=> root.settings-critical-threshold;
@@ -182,9 +186,10 @@ export component MainWindow inherits Window {
         visible: root.delete-confirmation-visible;
         width: parent.width;
         height: parent.height;
-        title: "Delete account “" + root.delete-account-name + "”?";
-        message: "This does not affect the provider account, but removes its local configuration, credential, and cache.";
-        confirm-text: "Delete";
+        title: Strings.delete-account-prefix + root.delete-account-name + Strings.delete-account-suffix;
+        message: Strings.delete-account-message;
+        confirm-text: Strings.delete;
+        cancel-text: Strings.cancel;
         cancelled => { root.delete-confirmation-visible = false; }
         confirmed => {
             root.delete-confirmation-visible = false;
@@ -195,11 +200,11 @@ export component MainWindow inherits Window {
 
 export component AppTray inherits SystemTrayIcon {
     in-out property <int> tray-icon-status: 0;
-    in-out property <string> tray-account-title: "No account configured";
-    in-out property <string> tray-remaining-title: "No traffic data";
-    in-out property <string> tray-reset-title: "Estimated reset -";
-    in-out property <string> tray-refresh-mode-title: "Pause Automatic Refresh";
-    in-out property <string> tray-startup-title: "Enable Start with Windows";
+    in-out property <string> tray-account-title: Strings.no-accounts;
+    in-out property <string> tray-remaining-title: Strings.no-traffic-data;
+    in-out property <string> tray-reset-title: Strings.estimated-reset + " -";
+    in-out property <string> tray-refresh-mode-title: Strings.tray-pause-auto-refresh;
+    in-out property <string> tray-startup-title: Strings.tray-enable-startup;
     in-out property <string> tray-tooltip: "QuotaDock";
 
     icon: root.tray-icon-status == 1 ? @image-url("../assets/tray-warning.svg") : root.tray-icon-status == 2 ? @image-url("../assets/tray-critical.svg") : root.tray-icon-status == 3 ? @image-url("../assets/tray-error.svg") : @image-url("../assets/tray-normal.svg");
@@ -221,13 +226,13 @@ export component AppTray inherits SystemTrayIcon {
         MenuItem { title: root.tray-remaining-title; activated => { root.open-requested(); } }
         MenuItem { title: root.tray-reset-title; activated => { root.open-requested(); } }
         MenuSeparator {}
-        MenuItem { title: "Refresh Now"; activated => { root.refresh-requested(); } }
-        MenuItem { title: "Open Overview"; activated => { root.open-requested(); } }
-        MenuItem { title: "Settings"; activated => { root.settings-requested(); } }
+        MenuItem { title: Strings.tray-refresh-now; activated => { root.refresh-requested(); } }
+        MenuItem { title: Strings.tray-open-overview; activated => { root.open-requested(); } }
+        MenuItem { title: Strings.nav-settings; activated => { root.settings-requested(); } }
         MenuSeparator {}
         MenuItem { title: root.tray-refresh-mode-title; activated => { root.toggle-auto-refresh-requested(); } }
         MenuItem { title: root.tray-startup-title; activated => { root.toggle-startup-requested(); } }
         MenuSeparator {}
-        MenuItem { title: "Exit"; activated => { root.quit-requested(); } }
+        MenuItem { title: Strings.tray-exit; activated => { root.quit-requested(); } }
     }
 }

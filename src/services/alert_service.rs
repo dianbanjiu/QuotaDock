@@ -7,6 +7,7 @@ use tracing::warn;
 use crate::domain::{
     NotificationSettings, SubscriptionAccount, TrafficAlertLevel, TrafficSnapshot,
 };
+use crate::i18n::{Key, Locale, translate};
 use crate::infrastructure::cache_store::{CacheError, CacheStore};
 
 const MIN_RESET_DROP_RATIO: f64 = 0.30;
@@ -75,6 +76,7 @@ impl AlertService {
         &self,
         account: &SubscriptionAccount,
         settings: &NotificationSettings,
+        locale: Locale,
         previous_snapshot: Option<&TrafficSnapshot>,
         snapshot: &TrafficSnapshot,
     ) -> Result<SuccessAlertOutcome, CacheError> {
@@ -95,10 +97,11 @@ impl AlertService {
             self.notify(
                 account,
                 AlertNotification {
-                    title: "QuotaDock traffic reset".to_string(),
+                    title: translate(locale, Key::NotificationResetTitle).to_string(),
                     body: format!(
-                        "{} appears to have entered a new traffic cycle.",
-                        account.name
+                        "{} {}",
+                        account.name,
+                        translate(locale, Key::NotificationResetBody)
                     ),
                 },
             );
@@ -108,7 +111,7 @@ impl AlertService {
         if settings.enabled && level > TrafficAlertLevel::Normal && level > entry.last_alert_level {
             self.notify(
                 account,
-                alert_notification_for_level(account, level, snapshot),
+                alert_notification_for_level(account, level, snapshot, locale),
             );
             notifications_sent += 1;
         }
@@ -131,6 +134,7 @@ impl AlertService {
         &self,
         account: &SubscriptionAccount,
         settings: &NotificationSettings,
+        locale: Locale,
     ) -> Result<FailureAlertOutcome, CacheError> {
         let mut cache = self.cache_store.load_or_default()?;
         let mut entry = cache.accounts.remove(&account.id).unwrap_or_default();
@@ -143,10 +147,12 @@ impl AlertService {
             self.notify(
                 account,
                 AlertNotification {
-                    title: "QuotaDock refresh failed".to_string(),
+                    title: translate(locale, Key::NotificationFailureTitle).to_string(),
                     body: format!(
-                        "{} failed to refresh {} times in a row.",
-                        account.name, entry.consecutive_failures
+                        "{} {} {}.",
+                        account.name,
+                        translate(locale, Key::NotificationFailureBody),
+                        entry.consecutive_failures
                     ),
                 },
             );
@@ -228,20 +234,23 @@ fn alert_notification_for_level(
     account: &SubscriptionAccount,
     level: TrafficAlertLevel,
     snapshot: &TrafficSnapshot,
+    locale: Locale,
 ) -> AlertNotification {
     let remaining_percent = (snapshot.remaining_ratio.clamp(0.0, 1.0) * 100.0).round() as u8;
     let title = match level {
-        TrafficAlertLevel::Normal => "QuotaDock traffic normal",
-        TrafficAlertLevel::Low => "QuotaDock traffic low",
-        TrafficAlertLevel::Critical => "QuotaDock traffic critical",
-        TrafficAlertLevel::Exhausted => "QuotaDock traffic exhausted",
+        TrafficAlertLevel::Normal => translate(locale, Key::NotificationNormalTitle),
+        TrafficAlertLevel::Low => translate(locale, Key::NotificationLowTitle),
+        TrafficAlertLevel::Critical => translate(locale, Key::NotificationCriticalTitle),
+        TrafficAlertLevel::Exhausted => translate(locale, Key::NotificationExhaustedTitle),
     };
 
     AlertNotification {
         title: title.to_string(),
         body: format!(
-            "{} has {}% traffic remaining.",
-            account.name, remaining_percent
+            "{} {}% {}",
+            account.name,
+            remaining_percent,
+            translate(locale, Key::NotificationRemainingBody)
         ),
     }
 }
@@ -309,6 +318,20 @@ mod tests {
         assert_eq!(outcome.level, TrafficAlertLevel::Critical);
         assert_eq!(outcome.notifications_sent, 1);
         assert!(fixture.notifications()[0].title.contains("critical"));
+    }
+
+    #[test]
+    fn notification_text_uses_selected_locale() {
+        let account = account(Uuid::new_v4());
+        let notification = alert_notification_for_level(
+            &account,
+            TrafficAlertLevel::Critical,
+            &snapshot_with_remaining(900, 8),
+            Locale::ZhTw,
+        );
+
+        assert_eq!(notification.title, "QuotaDock 流量嚴重不足");
+        assert!(notification.body.contains("剩餘流量"));
     }
 
     #[test]
@@ -412,6 +435,7 @@ mod tests {
                 .handle_success(
                     &self.account,
                     &self.settings,
+                    Locale::En,
                     previous.as_ref(),
                     &TrafficSnapshot {
                         account_id: self.account.id,
@@ -423,7 +447,7 @@ mod tests {
 
         fn handle_failure(&self) -> FailureAlertOutcome {
             self.service
-                .handle_failure(&self.account, &self.settings)
+                .handle_failure(&self.account, &self.settings, Locale::En)
                 .expect("handle failure")
         }
 

@@ -4,6 +4,7 @@ use crate::domain::{
     AccountQueryState, GeneralSettings, NotificationSettings, ProviderKind, SubscriptionAccount,
     TrafficAlertLevel, TrafficSnapshot, TrafficUnit,
 };
+use crate::i18n::{Key, Locale, prefixed_error, translate};
 use crate::presentation::state::{
     AccountCardViewModel, AccountStatusKind, TrayIconStatus, TrayViewState,
 };
@@ -14,59 +15,47 @@ pub fn account_card_view_model(
     query_state: &AccountQueryState,
     unit: TrafficUnit,
     is_refreshing: bool,
+    locale: Locale,
 ) -> AccountCardViewModel {
-    let account_name = account.name.clone();
-    let provider_name = provider_name(account.provider).to_string();
-
     let mut view = match query_state {
         AccountQueryState::NeverFetched => empty_card(
             account,
-            account_name,
-            provider_name,
-            "Never fetched",
+            translate(locale, Key::NeverFetched),
             AccountStatusKind::Unknown,
             is_refreshing,
+            locale,
         ),
         AccountQueryState::Loading => empty_card(
             account,
-            account_name,
-            provider_name,
-            "Loading",
+            translate(locale, Key::Loading),
             AccountStatusKind::Loading,
             true,
+            locale,
         ),
-        AccountQueryState::Available(snapshot) => snapshot_state(
-            account,
-            account_name,
-            provider_name,
-            snapshot,
-            unit,
-            None,
-            is_refreshing,
-        ),
+        AccountQueryState::Available(snapshot) => {
+            snapshot_state(account, snapshot, unit, None, is_refreshing, locale)
+        }
         AccountQueryState::Stale {
             snapshot,
             last_error,
         } => snapshot_state(
             account,
-            account_name,
-            provider_name,
             snapshot,
             unit,
             Some(last_error),
             is_refreshing,
+            locale,
         ),
         AccountQueryState::Failed { error } => empty_card(
             account,
-            account_name,
-            provider_name,
-            &format!("Failed: {error}"),
+            &prefixed_error(locale, Key::Failed, error),
             AccountStatusKind::Failed,
             is_refreshing,
+            locale,
         ),
     };
     if !account.enabled {
-        view.status_text = "Disabled".to_string();
+        view.status_text = translate(locale, Key::Disabled).to_string();
         view.status_kind = AccountStatusKind::Unknown;
         view.is_refreshing = false;
     }
@@ -104,21 +93,22 @@ pub fn tray_view_state(
     general: &GeneralSettings,
     notifications: &NotificationSettings,
     auto_refresh_paused: bool,
+    locale: Locale,
 ) -> TrayViewState {
     let account_title = account
         .map(|account| account.name.clone())
-        .unwrap_or_else(|| "No account configured".to_string());
+        .unwrap_or_else(|| translate(locale, Key::NoAccounts).to_string());
     let refresh_mode_title = if !general.auto_refresh_enabled {
-        "Automatic Refresh Disabled".to_string()
+        translate(locale, Key::TrayAutoRefreshDisabled).to_string()
     } else if auto_refresh_paused {
-        "Resume Automatic Refresh".to_string()
+        translate(locale, Key::TrayResumeAutoRefresh).to_string()
     } else {
-        "Pause Automatic Refresh".to_string()
+        translate(locale, Key::TrayPauseAutoRefresh).to_string()
     };
     let startup_title = if general.start_with_windows {
-        "Disable Start with Windows".to_string()
+        translate(locale, Key::TrayDisableStartup).to_string()
     } else {
-        "Enable Start with Windows".to_string()
+        translate(locale, Key::TrayEnableStartup).to_string()
     };
 
     match snapshot_for_tray(query_state) {
@@ -128,17 +118,23 @@ pub fn tray_view_state(
             let reset = snapshot
                 .estimated_next_reset_at
                 .map(format_reset_date)
-                .unwrap_or_else(|| "Unknown reset date".to_string());
+                .unwrap_or_else(|| translate(locale, Key::UnknownResetDate).to_string());
             let status = match query_state {
                 AccountQueryState::Stale { .. } => TrayIconStatus::Error,
                 _ => icon_status_for_alert(alert_level_for(snapshot, notifications)),
             };
 
             TrayViewState {
-                tooltip: format!("{account_title}: {remaining} remaining, {reset}"),
+                tooltip: format!(
+                    "{account_title}: {} {remaining}, {reset}",
+                    translate(locale, Key::TrafficRemaining)
+                ),
                 account_title,
-                remaining_title: format!("Remaining {remaining} / {total}"),
-                reset_title: format!("Estimated reset {reset}"),
+                remaining_title: format!(
+                    "{} {remaining} / {total}",
+                    translate(locale, Key::TrafficRemaining)
+                ),
+                reset_title: format!("{} {reset}", translate(locale, Key::EstimatedReset)),
                 refresh_mode_title,
                 startup_title,
                 icon_status: status,
@@ -146,15 +142,15 @@ pub fn tray_view_state(
         }
         None => {
             let detail = match query_state {
-                AccountQueryState::Failed { error } => format!("Refresh failed: {error}"),
-                AccountQueryState::Loading => "Refreshing...".to_string(),
-                _ => "No traffic data".to_string(),
+                AccountQueryState::Failed { error } => prefixed_error(locale, Key::Failed, error),
+                AccountQueryState::Loading => translate(locale, Key::Refreshing).to_string(),
+                _ => translate(locale, Key::NoTrafficData).to_string(),
             };
             TrayViewState {
                 tooltip: format!("QuotaDock: {detail}"),
                 account_title,
                 remaining_title: detail,
-                reset_title: "Estimated reset -".to_string(),
+                reset_title: format!("{} -", translate(locale, Key::EstimatedReset)),
                 refresh_mode_title,
                 startup_title,
                 icon_status: TrayIconStatus::Error,
@@ -165,12 +161,11 @@ pub fn tray_view_state(
 
 fn snapshot_state(
     account: &SubscriptionAccount,
-    account_name: String,
-    provider_name: String,
     snapshot: &TrafficSnapshot,
     unit: TrafficUnit,
     stale_error: Option<&String>,
     is_refreshing: bool,
+    locale: Locale,
 ) -> AccountCardViewModel {
     let has_valid_usage = snapshot.total_bytes > 0;
     let raw_usage_ratio = if has_valid_usage {
@@ -186,15 +181,15 @@ fn snapshot_state(
         traffic_status(snapshot, has_valid_usage)
     };
     let status_text = match stale_error {
-        Some(error) => format!("Stale: {error}"),
-        None if is_over_quota => "Over quota".to_string(),
-        None => "Available".to_string(),
+        Some(error) => prefixed_error(locale, Key::Stale, error),
+        None if is_over_quota => translate(locale, Key::OverQuota).to_string(),
+        None => translate(locale, Key::Available).to_string(),
     };
 
     AccountCardViewModel {
         id: account.id.to_string(),
-        name: account_name,
-        provider_name,
+        name: account.name.clone(),
+        provider_name: provider_name(account.provider).to_string(),
         status_text,
         status_kind,
         total_text: format_bytes(snapshot.total_bytes, unit),
@@ -203,18 +198,18 @@ fn snapshot_state(
         usage_percent_text: if has_valid_usage {
             format_ratio(raw_usage_ratio)
         } else {
-            "Unknown".to_string()
+            translate(locale, Key::Unknown).to_string()
         },
         remaining_percent_text: if has_valid_usage {
             format_ratio(snapshot.remaining_bytes as f64 / snapshot.total_bytes as f64)
         } else {
-            "Unknown".to_string()
+            translate(locale, Key::Unknown).to_string()
         },
         usage_ratio,
         estimated_reset_text: snapshot
             .estimated_next_reset_at
             .map(format_local_datetime)
-            .unwrap_or_else(|| "Unknown".to_string()),
+            .unwrap_or_else(|| translate(locale, Key::Unknown).to_string()),
         last_updated_text: format_utc_datetime(snapshot.fetched_at),
         recent_error_text: stale_error.cloned().unwrap_or_else(|| "-".to_string()),
         is_refreshing,
@@ -226,23 +221,22 @@ fn snapshot_state(
 
 fn empty_card(
     account: &SubscriptionAccount,
-    account_name: String,
-    provider_name: String,
     status_text: &str,
     status_kind: AccountStatusKind,
     is_refreshing: bool,
+    locale: Locale,
 ) -> AccountCardViewModel {
     AccountCardViewModel {
         id: account.id.to_string(),
-        name: account_name,
-        provider_name,
+        name: account.name.clone(),
+        provider_name: provider_name(account.provider).to_string(),
         status_text: status_text.to_string(),
         status_kind,
         remaining_text: "-".to_string(),
         total_text: "-".to_string(),
         used_text: "-".to_string(),
-        usage_percent_text: "Unknown".to_string(),
-        remaining_percent_text: "Unknown".to_string(),
+        usage_percent_text: translate(locale, Key::Unknown).to_string(),
+        remaining_percent_text: translate(locale, Key::Unknown).to_string(),
         usage_ratio: 0.0,
         estimated_reset_text: "-".to_string(),
         last_updated_text: "-".to_string(),
@@ -347,12 +341,28 @@ mod tests {
             &AccountQueryState::NeverFetched,
             TrafficUnit::Decimal,
             false,
+            Locale::En,
         );
 
         assert_eq!(view.status_text, "Never fetched");
         assert_eq!(view.total_text, "-");
         assert_eq!(view.status_kind, AccountStatusKind::Unknown);
         assert!(!view.has_snapshot);
+    }
+
+    #[test]
+    fn changing_locale_regenerates_view_model_text_without_changing_data() {
+        let account = account();
+        let query = AccountQueryState::NeverFetched;
+        let english =
+            account_card_view_model(&account, &query, TrafficUnit::Decimal, false, Locale::En);
+        let simplified =
+            account_card_view_model(&account, &query, TrafficUnit::Decimal, false, Locale::ZhCn);
+
+        assert_eq!(english.id, simplified.id);
+        assert_eq!(english.name, simplified.name);
+        assert_eq!(english.status_text, "Never fetched");
+        assert_eq!(simplified.status_text, "尚未获取");
     }
 
     #[test]
@@ -363,6 +373,7 @@ mod tests {
             &AccountQueryState::Available(snapshot(account.id)),
             TrafficUnit::Decimal,
             false,
+            Locale::En,
         );
 
         assert_eq!(view.name, "Primary");
@@ -387,6 +398,7 @@ mod tests {
             },
             TrafficUnit::Decimal,
             false,
+            Locale::En,
         );
 
         assert_eq!(view.status_text, "Failed: request timeout");
@@ -407,6 +419,7 @@ mod tests {
             },
             TrafficUnit::Decimal,
             false,
+            Locale::En,
         );
 
         assert!(view.status_text.contains("Stale"));
@@ -425,12 +438,14 @@ mod tests {
             &AccountQueryState::Loading,
             TrafficUnit::Decimal,
             false,
+            Locale::En,
         );
         let refreshing = account_card_view_model(
             &account,
             &AccountQueryState::Available(snapshot(account.id)),
             TrafficUnit::Decimal,
             true,
+            Locale::En,
         );
 
         assert_eq!(loading.status_kind, AccountStatusKind::Loading);
@@ -448,6 +463,7 @@ mod tests {
             &AccountQueryState::Available(snapshot),
             TrafficUnit::Decimal,
             false,
+            Locale::En,
         );
 
         assert_eq!(view.usage_ratio, 1.0);
@@ -466,6 +482,7 @@ mod tests {
             &AccountQueryState::Available(snapshot),
             TrafficUnit::Decimal,
             false,
+            Locale::En,
         );
 
         assert_eq!(view.usage_ratio, 0.0);
@@ -490,6 +507,7 @@ mod tests {
                 &AccountQueryState::Available(snapshot),
                 TrafficUnit::Decimal,
                 false,
+                Locale::En,
             );
 
             assert!((view.usage_ratio - expected).abs() < f32::EPSILON);
@@ -508,6 +526,7 @@ mod tests {
             &general,
             &settings,
             false,
+            Locale::En,
         );
         let warning = tray_view_state(
             Some(&account),
@@ -515,6 +534,7 @@ mod tests {
             &general,
             &settings,
             false,
+            Locale::En,
         );
         let critical = tray_view_state(
             Some(&account),
@@ -522,6 +542,7 @@ mod tests {
             &general,
             &settings,
             false,
+            Locale::En,
         );
         let failed = tray_view_state(
             Some(&account),
@@ -531,12 +552,39 @@ mod tests {
             &general,
             &settings,
             false,
+            Locale::En,
         );
 
         assert_eq!(normal.icon_status, TrayIconStatus::Normal);
         assert_eq!(warning.icon_status, TrayIconStatus::Warning);
         assert_eq!(critical.icon_status, TrayIconStatus::Critical);
         assert_eq!(failed.icon_status, TrayIconStatus::Error);
+    }
+
+    #[test]
+    fn tray_text_tracks_locale() {
+        let general = GeneralSettings::default();
+        let notifications = NotificationSettings::default();
+        let english = tray_view_state(
+            None,
+            &AccountQueryState::NeverFetched,
+            &general,
+            &notifications,
+            false,
+            Locale::En,
+        );
+        let traditional = tray_view_state(
+            None,
+            &AccountQueryState::NeverFetched,
+            &general,
+            &notifications,
+            false,
+            Locale::ZhTw,
+        );
+
+        assert_eq!(english.remaining_title, "No traffic data");
+        assert_eq!(traditional.remaining_title, "暫無流量資料");
+        assert_ne!(english.refresh_mode_title, traditional.refresh_mode_title);
     }
 
     fn account() -> SubscriptionAccount {

@@ -1,4 +1,5 @@
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 component NavigationItem inherits Rectangle {
     in property <string> title;
@@ -45,13 +46,13 @@ export component SideNavigation inherits Rectangle {
         }
 
         NavigationItem {
-            title: "Overview";
+            title: Strings.nav-overview;
             selected: root.current-page == 0;
             activated => { root.overview-requested(); }
         }
 
         NavigationItem {
-            title: "Settings";
+            title: Strings.nav-settings;
             selected: root.current-page == 1;
             activated => { root.settings-requested(); }
         }

@@ -429,6 +429,7 @@ mod tests {
 
     use super::*;
     use crate::domain::{ProviderKind, ThemeMode};
+    use crate::i18n::Locale;
 
     #[test]
     fn creates_default_config_on_first_start() {
@@ -447,12 +448,18 @@ mod tests {
         let store = ConfigStore::new(temp.path().join("config.json"));
         let mut config = AppConfig::default();
         config.general.theme = ThemeMode::Dark;
+        config.general.locale = Locale::ZhTw;
         config.accounts.push(account("credential-key"));
 
         store.save(&config).expect("save config");
         let loaded = store.load().expect("load config");
 
         assert_eq!(loaded, config);
+        assert!(
+            fs::read_to_string(store.path())
+                .unwrap()
+                .contains("\"zh-TW\"")
+        );
     }
 
     #[test]

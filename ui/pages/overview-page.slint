@@ -2,6 +2,7 @@ import { ScrollView, VerticalBox } from "std-widgets.slint";
 import { AccountCard, AccountCardData } from "../components/account-card.slint";
 import { EmptyState } from "../components/empty-state.slint";
 import { PageHeader } from "../components/page-header.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export component OverviewPage inherits Rectangle {
     in property <[AccountCardData]> accounts;
@@ -20,9 +21,9 @@ export component OverviewPage inherits Rectangle {
         spacing: 16px;
 
         PageHeader {
-            title: "Overview";
-            subtitle: "Monitor your subscription traffic quotas";
-            action-text: "+ Add Account";
+            title: Strings.overview-title;
+            subtitle: Strings.overview-subtitle;
+            action-text: "+ " + Strings.add-account;
             action-requested => { root.add-account-requested(); }
         }
 

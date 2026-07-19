@@ -2,6 +2,7 @@ import { ScrollView, VerticalBox } from "std-widgets.slint";
 import { PageHeader } from "../components/page-header.slint";
 import { NumericSettingRow, SettingRow } from "../components/setting-row.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export component SettingsPage inherits Rectangle {
     in-out property <bool> auto-refresh-enabled;
@@ -12,6 +13,7 @@ export component SettingsPage inherits Rectangle {
     in-out property <bool> start-minimized;
     in-out property <bool> close-to-tray;
     in-out property <int> theme-index;
+    in-out property <int> locale-index;
     in-out property <bool> notifications-enabled;
     in-out property <string> low-threshold;
     in-out property <string> critical-threshold;
@@ -28,8 +30,8 @@ export component SettingsPage inherits Rectangle {
         spacing: 12px;
 
         PageHeader {
-            title: "Settings";
-            subtitle: root.is-saving ? "Saving changes..." : "Changes are saved automatically.";
+            title: Strings.settings-title;
+            subtitle: root.is-saving ? Strings.settings-saving : Strings.settings-automatic;
             action-text: "";
             show-action: false;
         }
@@ -45,99 +47,106 @@ export component SettingsPage inherits Rectangle {
                 spacing: 5px;
                 padding-bottom: 16px;
 
-                Text { text: "General"; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
+                Text { text: Strings.general; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
                 SettingRow {
-                    label: "Auto refresh";
-                    description: "Refresh enabled accounts on their schedule";
-                    value-text: root.auto-refresh-enabled ? "On" : "Off";
+                    label: Strings.auto-refresh;
+                    description: Strings.auto-refresh-description;
+                    value-text: root.auto-refresh-enabled ? Strings.on : Strings.off;
                     control-enabled: !root.is-saving;
                     activated => { root.auto-refresh-enabled = !root.auto-refresh-enabled; root.immediate-change-requested(); }
                 }
                 NumericSettingRow {
-                    label: "Default refresh interval";
-                    description: "Used by accounts without an override";
+                    label: Strings.refresh-interval;
+                    description: Strings.refresh-interval-description;
                     value <=> root.refresh-interval;
-                    suffix: "min";
+                    suffix: Strings.minutes-suffix;
                     control-enabled: !root.is-saving;
                     committed => { root.numeric-change-requested(); }
                 }
                 NumericSettingRow {
-                    label: "Request timeout";
-                    description: "Maximum time for a provider request";
+                    label: Strings.request-timeout;
+                    description: Strings.request-timeout-description;
                     value <=> root.request-timeout;
-                    suffix: "sec";
+                    suffix: Strings.seconds-suffix;
                     control-enabled: !root.is-saving;
                     committed => { root.numeric-change-requested(); }
                 }
                 SettingRow {
-                    label: "Close to tray";
-                    description: "Hide the window instead of exiting";
-                    value-text: root.close-to-tray ? "On" : "Off";
+                    label: Strings.close-to-tray;
+                    description: Strings.close-to-tray-description;
+                    value-text: root.close-to-tray ? Strings.on : Strings.off;
                     control-enabled: !root.is-saving;
                     activated => { root.close-to-tray = !root.close-to-tray; root.immediate-change-requested(); }
                 }
                 SettingRow {
-                    label: "Start minimized";
-                    description: "Keep the main window hidden after launch";
-                    value-text: root.start-minimized ? "On" : "Off";
+                    label: Strings.start-minimized;
+                    description: Strings.start-minimized-description;
+                    value-text: root.start-minimized ? Strings.on : Strings.off;
                     control-enabled: !root.is-saving;
                     activated => { root.start-minimized = !root.start-minimized; root.immediate-change-requested(); }
                 }
 
-                Text { text: "Appearance"; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
+                Text { text: Strings.appearance; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
                 SettingRow {
-                    label: "Theme";
-                    description: "Choose system, light, or dark appearance";
-                    value-text: root.theme-index == 0 ? "System" : root.theme-index == 1 ? "Light" : "Dark";
+                    label: Strings.theme;
+                    description: Strings.theme-description;
+                    value-text: root.theme-index == 0 ? Strings.theme-system : root.theme-index == 1 ? Strings.theme-light : Strings.theme-dark;
                     control-enabled: !root.is-saving;
                     activated => { root.theme-index = root.theme-index == 2 ? 0 : root.theme-index + 1; root.immediate-change-requested(); }
                 }
                 SettingRow {
-                    label: "Traffic unit";
-                    description: "Change display formatting without a network request";
-                    value-text: root.traffic-unit-index == 0 ? "Decimal GB" : "Binary GiB";
+                    label: Strings.language;
+                    description: Strings.language-description;
+                    value-text: root.locale-index == 0 ? Strings.language-zh-cn : root.locale-index == 1 ? Strings.language-zh-tw : Strings.language-en;
+                    control-enabled: !root.is-saving;
+                    activated => { root.locale-index = root.locale-index == 2 ? 0 : root.locale-index + 1; root.immediate-change-requested(); }
+                }
+                SettingRow {
+                    label: Strings.traffic-unit;
+                    description: Strings.traffic-unit-description;
+                    value-text: root.traffic-unit-index == 0 ? Strings.unit-decimal : Strings.unit-binary;
                     control-enabled: !root.is-saving;
                     activated => { root.traffic-unit-index = root.traffic-unit-index == 0 ? 1 : 0; root.immediate-change-requested(); }
                 }
 
-                Text { text: "Notifications"; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
+                Text { text: Strings.notifications; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
                 SettingRow {
-                    label: "Enable notifications";
-                    description: "Show traffic and refresh failure alerts";
-                    value-text: root.notifications-enabled ? "On" : "Off";
+                    label: Strings.enable-notifications;
+                    description: Strings.enable-notifications-description;
+                    value-text: root.notifications-enabled ? Strings.on : Strings.off;
                     control-enabled: !root.is-saving;
                     activated => { root.notifications-enabled = !root.notifications-enabled; root.immediate-change-requested(); }
                 }
                 NumericSettingRow {
-                    label: "Low remaining threshold";
-                    description: "Warning level for remaining traffic";
+                    label: Strings.low-threshold;
+                    description: Strings.low-threshold-description;
                     value <=> root.low-threshold;
                     suffix: "%";
                     control-enabled: !root.is-saving;
                     committed => { root.numeric-change-requested(); }
                 }
                 NumericSettingRow {
-                    label: "Critical remaining threshold";
-                    description: "Critical level for remaining traffic";
+                    label: Strings.critical-threshold;
+                    description: Strings.critical-threshold-description;
                     value <=> root.critical-threshold;
                     suffix: "%";
                     control-enabled: !root.is-saving;
                     committed => { root.numeric-change-requested(); }
                 }
                 NumericSettingRow {
-                    label: "Notify after failures";
-                    description: "Consecutive refresh failures before alerting";
+                    label: Strings.failure-threshold;
+                    description: Strings.failure-threshold-description;
                     value <=> root.failure-threshold;
-                    suffix: "times";
+                    suffix: Strings.times-suffix;
                     control-enabled: !root.is-saving;
                     committed => { root.numeric-change-requested(); }
                 }
 
-                Text { text: "Startup"; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
+                Text { text: Strings.startup; font-size: 17px; font-weight: 700; color: Theme.text-primary; }
                 SettingRow {
-                    label: "Start with Windows";
-                    description: "Launch QuotaDock for the current user";
-                    value-text: root.start-with-windows ? "On" : "Off";
+                    label: Strings.start-with-windows;
+                    description: Strings.start-with-windows-description;
+                    value-text: root.start-with-windows ? Strings.on : Strings.off;
                     control-enabled: !root.is-saving;
                     activated => { root.start-with-windows = !root.start-with-windows; root.immediate-change-requested(); }
                 }

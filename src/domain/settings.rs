@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::Locale;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct GeneralSettings {
@@ -11,6 +13,7 @@ pub struct GeneralSettings {
     pub traffic_unit: TrafficUnit,
     pub theme: ThemeMode,
     pub auto_refresh_enabled: bool,
+    pub locale: Locale,
 }
 
 impl Default for GeneralSettings {
@@ -24,6 +27,7 @@ impl Default for GeneralSettings {
             traffic_unit: TrafficUnit::Decimal,
             theme: ThemeMode::System,
             auto_refresh_enabled: true,
+            locale: Locale::default(),
         }
     }
 }

@@ -2,6 +2,7 @@ import { Button, HorizontalBox, VerticalBox } from "std-widgets.slint";
 import { StatusBadge } from "status-badge.slint";
 import { TrafficProgress } from "traffic-progress.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export struct AccountCardData {
     id: string,
@@ -95,14 +96,14 @@ export component AccountCard inherits Rectangle {
             }
 
             Button {
-                text: root.data.is-refreshing ? "Refreshing..." : "Refresh";
+                text: root.data.is-refreshing ? Strings.refreshing : Strings.refresh;
                 enabled: !root.data.is-refreshing && root.data.enabled;
                 min-width: 104px;
                 clicked => { root.refresh-requested(root.data.id); }
             }
 
             Button {
-                text: root.actions-open ? "Close" : "More";
+                text: root.actions-open ? Strings.close : Strings.more;
                 min-width: 72px;
                 clicked => { root.actions-open = !root.actions-open; }
             }
@@ -118,7 +119,7 @@ export component AccountCard inherits Rectangle {
                     spacing: 8px;
 
                     Text {
-                        text: root.data.has-snapshot ? "Remaining " + root.data.remaining-text + " / " + root.data.total-text : "Traffic data unavailable";
+                        text: root.data.has-snapshot ? Strings.traffic-remaining + " " + root.data.remaining-text + " / " + root.data.total-text : Strings.traffic-unavailable;
                         font-size: 15px;
                         font-weight: 600;
                         color: Theme.text-primary;
@@ -127,7 +128,7 @@ export component AccountCard inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
 
                     Text {
-                        text: root.data.has-valid-usage ? "Used " + root.data.usage-percent-text : "Usage unknown";
+                        text: root.data.has-valid-usage ? Strings.traffic-used + " " + root.data.usage-percent-text : Strings.usage-unknown;
                         font-size: 13px;
                         color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-secondary;
                     }
@@ -140,15 +141,15 @@ export component AccountCard inherits Rectangle {
                 }
 
                 Text {
-                    text: root.data.has-snapshot ? "Used " + root.data.used-text + " of " + root.data.total-text : "Used - of -";
+                    text: root.data.has-snapshot ? Strings.traffic-used + " " + root.data.used-text + " / " + root.data.total-text : Strings.traffic-used + " - / -";
                     font-size: 12px;
                     color: Theme.text-secondary;
                 }
 
                 HorizontalBox {
                     spacing: 24px;
-                    MetaValue { label: "Estimated reset"; value: root.data.estimated-reset-text; }
-                    MetaValue { label: "Last updated"; value: root.data.last-updated-text; }
+                    MetaValue { label: Strings.estimated-reset; value: root.data.estimated-reset-text; }
+                    MetaValue { label: Strings.last-updated; value: root.data.last-updated-text; }
                 }
             }
 
@@ -163,14 +164,14 @@ export component AccountCard inherits Rectangle {
             alignment: end;
             spacing: 6px;
 
-            Button { text: "Details"; clicked => { root.open-details-requested(root.data.id); } }
-            Button { text: "Edit"; clicked => { root.edit-requested(root.data.id); } }
-            Button { text: "Test"; clicked => { root.test-requested(root.data.id); } }
+            Button { text: Strings.details; clicked => { root.open-details-requested(root.data.id); } }
+            Button { text: Strings.edit; clicked => { root.edit-requested(root.data.id); } }
+            Button { text: Strings.test; clicked => { root.test-requested(root.data.id); } }
             Button {
-                text: root.data.enabled ? "Disable" : "Enable";
+                text: root.data.enabled ? Strings.disable : Strings.enable;
                 clicked => { root.enabled-change-requested(root.data.id, !root.data.enabled); }
             }
-            Button { text: "Delete"; clicked => { root.delete-requested(root.data.id, root.data.name); } }
+            Button { text: Strings.delete; clicked => { root.delete-requested(root.data.id, root.data.name); } }
         }
     }
 }

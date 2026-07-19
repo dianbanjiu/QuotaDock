@@ -2,6 +2,7 @@ import { Button, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-wi
 import { ConfirmationDialog } from "../components/confirmation-dialog.slint";
 import { ProviderForm } from "../components/provider-form.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export component AccountEditorPage inherits Rectangle {
     in-out property <int> mode;
@@ -34,7 +35,7 @@ export component AccountEditorPage inherits Rectangle {
         HorizontalBox {
             height: 38px;
             Button {
-                text: "← Overview";
+                text: Strings.back-overview;
                 clicked => {
                     if (root.has-unsaved-changes) {
                         root.confirm-discard = true;
@@ -47,7 +48,7 @@ export component AccountEditorPage inherits Rectangle {
         }
 
         Text {
-            text: root.mode == 0 ? "Add Account" : "Edit Account";
+            text: root.mode == 0 ? Strings.account-add-title : Strings.account-edit-title;
             font-size: 25px;
             font-weight: 700;
             color: Theme.text-primary;
@@ -64,15 +65,15 @@ export component AccountEditorPage inherits Rectangle {
                 spacing: 12px;
                 padding-bottom: 12px;
 
-                Text { text: "Provider"; font-size: 12px; color: Theme.text-secondary; }
+                Text { text: Strings.account-provider; font-size: 12px; color: Theme.text-secondary; }
                 Button {
-                    text: root.provider-index == 0 ? "Just My Socks" : "Unsupported provider";
+                    text: root.provider-index == 0 ? "Just My Socks" : Strings.unsupported-provider;
                     enabled: false;
                     min-width: 260px;
                     horizontal-stretch: 0;
                 }
 
-                Text { text: "Account name"; font-size: 12px; color: Theme.text-secondary; }
+                Text { text: Strings.account-name; font-size: 12px; color: Theme.text-secondary; }
                 LineEdit {
                     text <=> root.account-name;
                     edited => {
@@ -97,10 +98,10 @@ export component AccountEditorPage inherits Rectangle {
                 }
 
                 HorizontalBox {
-                    Text { text: "Account enabled"; color: Theme.text-secondary; vertical-alignment: center; }
+                    Text { text: Strings.account-enabled; color: Theme.text-secondary; vertical-alignment: center; }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
-                        text: root.enabled ? "Enabled" : "Disabled";
+                        text: root.enabled ? Strings.enabled : Strings.disabled;
                         clicked => {
                             root.enabled = !root.enabled;
                             root.has-unsaved-changes = true;
@@ -120,9 +121,9 @@ export component AccountEditorPage inherits Rectangle {
                         padding: 14px;
                         spacing: 5px;
                         Text { text: root.test-status; font-weight: 700; color: Theme.text-primary; }
-                        Text { visible: root.test-total != ""; text: "Total: " + root.test-total; color: Theme.text-secondary; }
-                        Text { visible: root.test-used != ""; text: "Used: " + root.test-used; color: Theme.text-secondary; }
-                        Text { visible: root.test-remaining != ""; text: "Remaining: " + root.test-remaining; color: Theme.text-secondary; }
+                        Text { visible: root.test-total != ""; text: Strings.traffic-total + ": " + root.test-total; color: Theme.text-secondary; }
+                        Text { visible: root.test-used != ""; text: Strings.traffic-used + ": " + root.test-used; color: Theme.text-secondary; }
+                        Text { visible: root.test-remaining != ""; text: Strings.traffic-remaining + ": " + root.test-remaining; color: Theme.text-secondary; }
                     }
                 }
 
@@ -130,12 +131,12 @@ export component AccountEditorPage inherits Rectangle {
                     alignment: end;
                     spacing: 8px;
                     Button {
-                        text: root.is-testing ? "Testing..." : "Test Connection";
+                        text: root.is-testing ? Strings.testing : Strings.test-connection;
                         enabled: !root.is-testing && !root.is-saving;
                         clicked => { root.test-requested(); }
                     }
                     Button {
-                        text: "Cancel";
+                        text: Strings.cancel;
                         enabled: !root.is-testing && !root.is-saving;
                         clicked => {
                             if (root.has-unsaved-changes) {
@@ -146,7 +147,7 @@ export component AccountEditorPage inherits Rectangle {
                         }
                     }
                     Button {
-                        text: root.is-saving ? "Saving..." : "Save";
+                        text: root.is-saving ? Strings.saving : Strings.save;
                         enabled: !root.is-testing && !root.is-saving;
                         clicked => { root.save-requested(); }
                     }
@@ -159,10 +160,10 @@ export component AccountEditorPage inherits Rectangle {
         visible: root.confirm-discard;
         width: parent.width;
         height: parent.height;
-        title: "Discard unsaved changes?";
-        message: "Your account changes have not been saved.";
-        confirm-text: "Discard";
-        cancel-text: "Stay";
+        title: Strings.discard-title;
+        message: Strings.discard-message;
+        confirm-text: Strings.discard;
+        cancel-text: Strings.stay;
         cancelled => { root.confirm-discard = false; }
         confirmed => {
             root.confirm-discard = false;

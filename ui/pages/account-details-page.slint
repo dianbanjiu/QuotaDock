@@ -4,6 +4,7 @@ import { StatusBadge } from "../components/status-badge.slint";
 import { TrafficHistoryPlaceholder } from "../components/traffic-history-placeholder.slint";
 import { TrafficProgress } from "../components/traffic-progress.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 component DetailRow inherits HorizontalBox {
     in property <string> label;
@@ -29,7 +30,7 @@ export component AccountDetailsPage inherits Rectangle {
 
         HorizontalBox {
             height: 38px;
-            Button { text: "← Overview"; clicked => { root.back-requested(); } }
+            Button { text: Strings.back-overview; clicked => { root.back-requested(); } }
             Rectangle { horizontal-stretch: 1; }
         }
 
@@ -45,11 +46,11 @@ export component AccountDetailsPage inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             StatusBadge { status-text: root.account.status-text; status-kind: root.account.status-kind; width: 112px; }
             Button {
-                text: root.account.is-refreshing ? "Refreshing..." : "Refresh";
+                text: root.account.is-refreshing ? Strings.refreshing : Strings.refresh;
                 enabled: !root.account.is-refreshing && root.account.enabled;
                 clicked => { root.refresh-requested(root.account.id); }
             }
-            Button { text: "Edit"; clicked => { root.edit-requested(root.account.id); } }
+            Button { text: Strings.edit; clicked => { root.edit-requested(root.account.id); } }
         }
 
         details-scroll := ScrollView {
@@ -74,10 +75,10 @@ export component AccountDetailsPage inherits Rectangle {
                         padding: 18px;
                         spacing: 10px;
 
-                        Text { text: "Remaining"; font-size: 12px; color: Theme.text-secondary; }
+                        Text { text: Strings.traffic-remaining; font-size: 12px; color: Theme.text-secondary; }
                         Text { text: root.account.remaining-text; font-size: 28px; font-weight: 700; color: Theme.text-primary; }
                         Text {
-                            text: root.account.has-snapshot ? "Used " + root.account.used-text + " of " + root.account.total-text : "Traffic data unavailable";
+                            text: root.account.has-snapshot ? Strings.traffic-used + " " + root.account.used-text + " / " + root.account.total-text : Strings.traffic-unavailable;
                             font-size: 13px;
                             color: Theme.text-secondary;
                         }
@@ -87,9 +88,9 @@ export component AccountDetailsPage inherits Rectangle {
                             has-valid-usage: root.account.has-valid-usage;
                         }
                         HorizontalBox {
-                            Text { text: "Used " + root.account.usage-percent-text; color: Theme.text-secondary; font-size: 12px; }
+                            Text { text: Strings.traffic-used + " " + root.account.usage-percent-text; color: Theme.text-secondary; font-size: 12px; }
                             Rectangle { horizontal-stretch: 1; }
-                            Text { text: "Remaining " + root.account.remaining-percent-text; color: Theme.text-secondary; font-size: 12px; }
+                            Text { text: Strings.traffic-remaining + " " + root.account.remaining-percent-text; color: Theme.text-secondary; font-size: 12px; }
                         }
                     }
                 }
@@ -104,10 +105,10 @@ export component AccountDetailsPage inherits Rectangle {
                     VerticalBox {
                         padding: 18px;
                         spacing: 7px;
-                        DetailRow { label: "Status"; value: root.account.status-text; }
-                        DetailRow { label: "Estimated reset"; value: root.account.estimated-reset-text; }
-                        DetailRow { label: "Last success"; value: root.account.last-updated-text; }
-                        DetailRow { label: "Recent error"; value: root.account.recent-error-text; }
+                        DetailRow { label: Strings.status; value: root.account.status-text; }
+                        DetailRow { label: Strings.estimated-reset; value: root.account.estimated-reset-text; }
+                        DetailRow { label: Strings.last-success; value: root.account.last-updated-text; }
+                        DetailRow { label: Strings.recent-error; value: root.account.recent-error-text; }
                     }
                 }
 

@@ -783,6 +783,7 @@ mod tests {
             start_minimized: true,
             close_to_tray: true,
             theme_index: 0,
+            locale: crate::i18n::Locale::ZhCn,
             notifications_enabled: true,
             low_remaining_percent: 20,
             critical_remaining_percent: 10,

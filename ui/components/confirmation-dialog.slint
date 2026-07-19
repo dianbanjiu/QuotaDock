@@ -1,11 +1,12 @@
 import { Button, HorizontalBox, VerticalBox } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export component ConfirmationDialog inherits Rectangle {
     in property <string> title;
     in property <string> message;
-    in property <string> confirm-text: "Confirm";
-    in property <string> cancel-text: "Cancel";
+    in property <string> confirm-text: Strings.confirm;
+    in property <string> cancel-text: Strings.cancel;
     callback confirmed();
     callback cancelled();
 

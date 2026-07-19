@@ -1,5 +1,6 @@
 import { Button, VerticalBox } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export component EmptyState inherits Rectangle {
     callback add-account-requested();
@@ -15,7 +16,7 @@ export component EmptyState inherits Rectangle {
         padding: 32px;
 
         Text {
-            text: "No accounts yet";
+            text: Strings.no-accounts;
             font-size: 20px;
             font-weight: 700;
             color: Theme.text-primary;
@@ -23,7 +24,7 @@ export component EmptyState inherits Rectangle {
         }
 
         Text {
-            text: "Add an account to monitor traffic quota and reset information.";
+            text: Strings.no-accounts-description;
             font-size: 13px;
             color: Theme.text-secondary;
             horizontal-alignment: center;
@@ -31,7 +32,7 @@ export component EmptyState inherits Rectangle {
         }
 
         Button {
-            text: "Add Account";
+            text: Strings.add-account;
             min-width: 124px;
             horizontal-stretch: 0;
             clicked => { root.add-account-requested(); }

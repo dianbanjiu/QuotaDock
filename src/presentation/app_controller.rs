@@ -4,6 +4,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::app::{AccountCardData, AppTray, MainWindow};
 use crate::domain::{AccountQueryState, TrafficUnit};
+use crate::i18n::{Key, Locale, prefixed_error, translate};
 use crate::presentation::state::{AccountStatusKind, TrayIconStatus};
 use crate::presentation::ui_mapper::{account_card_view_model, format_bytes, tray_view_state};
 use crate::services::refresh_scheduler::{
@@ -81,13 +82,13 @@ impl AppController {
 
         match account_id {
             Some(account_id) => self.inner.scheduler.refresh_now(account_id),
-            None => self.set_status_message("Save an account before refreshing".to_string()),
+            None => self.set_status_message(self.text(Key::StatusSaveAccountFirst)),
         }
     }
 
     pub fn refresh_account(&self, account_id: &str) {
         let Ok(account_id) = account_id.parse::<uuid::Uuid>() else {
-            self.set_status_message("Unable to refresh the selected account".to_string());
+            self.set_status_message(self.text(Key::StatusInvalidSelectedAccount));
             return;
         };
         let is_known_account = self
@@ -102,7 +103,7 @@ impl AppController {
             })
             .unwrap_or(false);
         if !is_known_account {
-            self.set_status_message("Unable to refresh the selected account".to_string());
+            self.set_status_message(self.text(Key::StatusInvalidSelectedAccount));
             return;
         }
 
@@ -120,7 +121,7 @@ impl AppController {
 
     pub fn show_account_details(&self, account_id: &str) {
         let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
-            self.set_status_message("Unable to open the selected account".to_string());
+            self.set_status_message(self.text(Key::StatusInvalidSelectedAccount));
             return;
         };
 
@@ -137,7 +138,7 @@ impl AppController {
 
     pub fn show_edit_account_entry(&self, account_id: &str) {
         let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
-            self.set_status_message("Unable to edit the selected account".to_string());
+            self.set_status_message(self.text(Key::StatusInvalidSelectedAccount));
             return;
         };
         match self.inner.service.account_draft(account_id) {
@@ -150,7 +151,11 @@ impl AppController {
                 show_window(&window);
             }
             Err(error) => {
-                self.set_status_message(format!("Unable to edit account: {error}"));
+                self.set_status_message(prefixed_error(
+                    self.locale(),
+                    Key::ErrorEditAccount,
+                    &error.to_string(),
+                ));
             }
         }
     }
@@ -169,7 +174,7 @@ impl AppController {
         }
         clear_editor_feedback(&window);
         window.set_editor_is_testing(true);
-        window.set_editor_test_status("Testing connection...".into());
+        window.set_editor_test_status(self.text(Key::StatusTestingConnection).into());
         self.inner.scheduler.test_account_connection(draft);
     }
 
@@ -187,39 +192,43 @@ impl AppController {
         }
         clear_editor_feedback(&window);
         window.set_editor_is_saving(true);
-        window.set_editor_test_status("Saving account...".into());
+        window.set_editor_test_status(self.text(Key::Saving).into());
         self.inner.scheduler.save_account(draft);
     }
 
     pub fn test_saved_account(&self, account_id: &str) {
         let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
-            self.set_status_message("Unable to test the selected account".to_string());
+            self.set_status_message(self.text(Key::StatusInvalidSelectedAccount));
             return;
         };
         match self.inner.service.account_draft(account_id) {
             Ok(draft) => {
-                self.set_status_message("Testing connection...".to_string());
+                self.set_status_message(self.text(Key::StatusTestingConnection));
                 self.inner.scheduler.test_account_connection(draft);
             }
-            Err(error) => self.set_status_message(format!("Connection test failed: {error}")),
+            Err(error) => self.set_status_message(prefixed_error(
+                self.locale(),
+                Key::StatusConnectionFailed,
+                &error.to_string(),
+            )),
         }
     }
 
     pub fn delete_account(&self, account_id: &str) {
         let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
-            self.set_status_message("Unable to delete the selected account".to_string());
+            self.set_status_message(self.text(Key::StatusInvalidSelectedAccount));
             return;
         };
-        self.set_status_message("Deleting account...".to_string());
+        self.set_status_message(self.text(Key::StatusDeletingAccount));
         self.inner.scheduler.delete_account(account_id);
     }
 
     pub fn set_account_enabled(&self, account_id: &str, enabled: bool) {
         let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
-            self.set_status_message("Unable to update the selected account".to_string());
+            self.set_status_message(self.text(Key::StatusInvalidSelectedAccount));
             return;
         };
-        self.set_status_message("Updating account...".to_string());
+        self.set_status_message(self.text(Key::StatusUpdatingAccount));
         self.inner
             .scheduler
             .set_account_enabled(account_id, enabled);
@@ -280,7 +289,7 @@ impl AppController {
 
         if !state.general_settings.auto_refresh_enabled {
             drop(state);
-            self.set_status_message("Automatic refresh is disabled in settings".to_string());
+            self.set_status_message(self.text(Key::StatusAutoRefreshDisabled));
             return;
         }
 
@@ -301,7 +310,7 @@ impl AppController {
             .map(|state| !state.general_settings.start_with_windows)
             .unwrap_or(false);
 
-        self.set_status_message("Updating startup setting...".to_string());
+        self.set_status_message(self.text(Key::StatusUpdatingStartup));
         self.inner.scheduler.set_start_with_windows(enabled);
     }
 
@@ -332,7 +341,7 @@ impl AppController {
                 state.notification_settings.clone(),
             );
             apply_settings_update_to_state(&mut state, &update);
-            state.status_message = "Saving changes...".to_string();
+            state.status_message = translate(update.locale, Key::StatusSavingChanges).to_string();
             invoke_state_sync(&self.inner, state.clone());
             previous
         };
@@ -353,12 +362,30 @@ impl AppController {
     fn set_status_message(&self, status_message: String) {
         set_status_message_inner(&self.inner, status_message);
     }
+
+    fn locale(&self) -> Locale {
+        self.inner
+            .state
+            .lock()
+            .map(|state| state.general_settings.locale)
+            .unwrap_or_default()
+    }
+
+    fn text(&self, key: Key) -> String {
+        translate(self.locale(), key).to_string()
+    }
 }
 
 fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedulerEvent) {
+    let locale = current_locale(inner);
     match event {
         RefreshSchedulerEvent::RefreshStarted(account_id) => {
-            set_account_refreshing_inner(inner, account_id, true, "Refreshing...".to_string());
+            set_account_refreshing_inner(
+                inner,
+                account_id,
+                true,
+                translate(locale, Key::Refreshing).to_string(),
+            );
         }
         RefreshSchedulerEvent::RefreshFinished {
             account_id,
@@ -368,17 +395,28 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
                 inner,
                 account_id,
                 query_state,
-                "Refresh finished".to_string(),
+                translate(locale, Key::StatusRefreshFinished).to_string(),
             );
         }
         RefreshSchedulerEvent::SettingsReloaded => {
-            set_status_message_inner(inner, "Refresh schedule updated".to_string());
+            set_status_message_inner(
+                inner,
+                translate(locale, Key::StatusScheduleUpdated).to_string(),
+            );
         }
         RefreshSchedulerEvent::Paused => {
-            set_refresh_pause_state_inner(inner, true, "Automatic refresh paused".to_string());
+            set_refresh_pause_state_inner(
+                inner,
+                true,
+                translate(locale, Key::StatusAutoRefreshPaused).to_string(),
+            );
         }
         RefreshSchedulerEvent::Resumed => {
-            set_refresh_pause_state_inner(inner, false, "Automatic refresh resumed".to_string());
+            set_refresh_pause_state_inner(
+                inner,
+                false,
+                translate(locale, Key::StatusAutoRefreshResumed).to_string(),
+            );
         }
         RefreshSchedulerEvent::ConnectionTestFinished(Ok(result)) => {
             finish_connection_test(inner, Ok(result));
@@ -387,33 +425,40 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
             finish_connection_test(inner, Err(error));
         }
         RefreshSchedulerEvent::AccountSaveFinished(Ok(mut state)) => {
-            state.status_message = "Account saved".to_string();
+            state.status_message = translate(locale, Key::StatusAccountSaved).to_string();
             replace_state_inner(inner, state);
             invoke_editor_finished(inner, true);
         }
         RefreshSchedulerEvent::AccountSaveFinished(Err(error)) => {
-            invoke_editor_error(inner, format!("Account save failed: {error}"));
+            invoke_editor_error(inner, prefixed_error(locale, Key::ErrorAccountSave, &error));
         }
         RefreshSchedulerEvent::AccountDeleteFinished(Ok(mut state)) => {
-            state.status_message = "Account deleted".to_string();
+            state.status_message = translate(locale, Key::StatusAccountDeleted).to_string();
             replace_state_inner(inner, state);
             invoke_show_overview(inner);
         }
         RefreshSchedulerEvent::AccountDeleteFinished(Err(error)) => {
-            set_status_message_inner(inner, format!("Account deletion failed: {error}"));
+            set_status_message_inner(
+                inner,
+                prefixed_error(locale, Key::ErrorAccountDelete, &error),
+            );
         }
         RefreshSchedulerEvent::AccountEnabledFinished(Ok(mut state)) => {
-            state.status_message = "Account updated".to_string();
+            state.status_message = translate(locale, Key::StatusAccountUpdated).to_string();
             replace_state_inner(inner, state);
         }
         RefreshSchedulerEvent::AccountEnabledFinished(Err(error)) => {
-            set_status_message_inner(inner, format!("Account update failed: {error}"));
+            set_status_message_inner(
+                inner,
+                prefixed_error(locale, Key::ErrorAccountUpdate, &error),
+            );
         }
         RefreshSchedulerEvent::SettingsSaveFinished(Ok(mut state)) => {
             if let Ok(mut pending) = inner.pending_settings_state.lock() {
                 *pending = None;
             }
-            state.status_message = "Saved".to_string();
+            state.status_message =
+                translate(state.general_settings.locale, Key::StatusSaved).to_string();
             replace_state_inner(inner, state);
             invoke_settings_saving(inner, false);
         }
@@ -425,35 +470,59 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
                 .and_then(|mut pending| pending.take());
             if let Some((general, notifications)) = previous {
                 let state = inner.state.lock().ok().map(|mut state| {
+                    let previous_locale = general.locale;
                     state.general_settings = general;
                     state.notification_settings = notifications;
-                    state.status_message = format!("Settings save failed: {error}");
+                    state.status_message =
+                        prefixed_error(previous_locale, Key::ErrorSettingsSave, &error);
                     state.clone()
                 });
                 if let Some(state) = state {
                     invoke_state_sync(inner, state);
                 }
             } else {
-                set_status_message_inner(inner, format!("Settings save failed: {error}"));
+                set_status_message_inner(
+                    inner,
+                    prefixed_error(locale, Key::ErrorSettingsSave, &error),
+                );
             }
             invoke_settings_saving(inner, false);
         }
         RefreshSchedulerEvent::StartupChangeFinished(Ok(mut state)) => {
             state.status_message = if state.general_settings.start_with_windows {
-                "Start with Windows enabled".to_string()
+                format!(
+                    "{}: {}",
+                    translate(locale, Key::StartWithWindows),
+                    translate(locale, Key::Enabled)
+                )
             } else {
-                "Start with Windows disabled".to_string()
+                format!(
+                    "{}: {}",
+                    translate(locale, Key::StartWithWindows),
+                    translate(locale, Key::Disabled)
+                )
             };
             replace_state_inner(inner, state);
         }
         RefreshSchedulerEvent::StartupChangeFinished(Err(error)) => {
-            set_status_message_inner(inner, format!("Startup setting failed: {error}"));
+            set_status_message_inner(
+                inner,
+                prefixed_error(locale, Key::ErrorStartupSetting, &error),
+            );
         }
         RefreshSchedulerEvent::Stopped => {}
         RefreshSchedulerEvent::Error(error) => {
-            set_status_message_inner(inner, error);
+            set_status_message_inner(inner, prefixed_error(locale, Key::Failed, &error));
         }
     }
+}
+
+fn current_locale(inner: &AppControllerInner) -> Locale {
+    inner
+        .state
+        .lock()
+        .map(|state| state.general_settings.locale)
+        .unwrap_or_default()
 }
 
 fn replace_account_state_inner(
@@ -558,15 +627,20 @@ fn finish_connection_test(
     inner: &AppControllerInner,
     result: Result<ConnectionTestResult, String>,
 ) {
-    let unit = inner
+    let (unit, locale) = inner
         .state
         .lock()
-        .map(|state| state.general_settings.traffic_unit)
-        .unwrap_or(TrafficUnit::Decimal);
+        .map(|state| {
+            (
+                state.general_settings.traffic_unit,
+                state.general_settings.locale,
+            )
+        })
+        .unwrap_or((TrafficUnit::Decimal, Locale::default()));
     let ui = inner.ui.clone();
     let status_message = match &result {
-        Ok(_) => "Connection test succeeded".to_string(),
-        Err(error) => format!("Connection test failed: {error}"),
+        Ok(_) => translate(locale, Key::StatusConnectionSucceeded).to_string(),
+        Err(error) => prefixed_error(locale, Key::StatusConnectionFailed, error),
     };
     if let Ok(mut state) = inner.state.lock() {
         state.status_message = status_message.clone();
@@ -582,13 +656,17 @@ fn finish_connection_test(
         window.set_editor_is_testing(false);
         match result {
             Ok(result) => {
-                window.set_editor_test_status("Connection successful".into());
+                window.set_editor_test_status(
+                    translate(locale, Key::StatusConnectionSuccessful).into(),
+                );
                 window.set_editor_test_total(format_bytes(result.total_bytes, unit).into());
                 window.set_editor_test_used(format_bytes(result.used_bytes, unit).into());
                 window.set_editor_test_remaining(format_bytes(result.remaining_bytes, unit).into());
             }
             Err(error) => {
-                window.set_editor_test_status(format!("Connection failed: {error}").into());
+                window.set_editor_test_status(
+                    prefixed_error(locale, Key::StatusConnectionFailed, &error).into(),
+                );
             }
         }
     }) {
@@ -653,7 +731,13 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
     let cards = state
         .accounts
         .iter()
-        .map(|account| account_card_data(account, state.general_settings.traffic_unit))
+        .map(|account| {
+            account_card_data(
+                account,
+                state.general_settings.traffic_unit,
+                state.general_settings.locale,
+            )
+        })
         .collect::<Vec<_>>();
     let detail = state.selected_account_id.and_then(|selected_id| {
         cards
@@ -670,6 +754,15 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
 }
 
 fn apply_settings_to_window(window: &MainWindow, state: &AppState) {
+    let locale_index = match state.general_settings.locale {
+        Locale::ZhCn => 0,
+        Locale::ZhTw => 1,
+        Locale::En => 2,
+    };
+    window.set_settings_locale_index(locale_index);
+    window
+        .global::<crate::app::Strings>()
+        .set_locale_index(locale_index);
     window.set_settings_auto_refresh_enabled(state.general_settings.auto_refresh_enabled);
     window.set_settings_refresh_interval(
         state
@@ -727,12 +820,14 @@ fn apply_settings_to_window(window: &MainWindow, state: &AppState) {
 fn account_card_data(
     account: &crate::services::AccountState,
     unit: TrafficUnit,
+    locale: Locale,
 ) -> AccountCardData {
     let view = account_card_view_model(
         &account.account,
         &account.query,
         unit,
         account.is_refreshing,
+        locale,
     );
     AccountCardData {
         id: view.id.into(),
@@ -784,7 +879,15 @@ fn apply_state_to_tray(tray: &AppTray, state: &AppState) {
         &state.general_settings,
         &state.notification_settings,
         state.auto_refresh_paused,
+        state.general_settings.locale,
     );
+
+    tray.global::<crate::app::Strings>()
+        .set_locale_index(match state.general_settings.locale {
+            Locale::ZhCn => 0,
+            Locale::ZhTw => 1,
+            Locale::En => 2,
+        });
 
     tray.set_tray_account_title(view.account_title.into());
     tray.set_tray_remaining_title(view.remaining_title.into());
@@ -858,14 +961,22 @@ fn clear_editor_feedback(window: &MainWindow) {
 
 fn apply_editor_validation_error(window: &MainWindow, error: &AccountValidationError) {
     clear_editor_feedback(window);
+    let locale = locale_from_index(window.get_settings_locale_index());
+    let message = match error {
+        AccountValidationError::NameRequired => translate(locale, Key::ValidationNameRequired),
+        AccountValidationError::NameTooLong => translate(locale, Key::ValidationNameTooLong),
+        AccountValidationError::QueryUrlRequired => translate(locale, Key::ValidationUrlRequired),
+        AccountValidationError::QueryUrlInvalid => translate(locale, Key::ValidationUrlInvalid),
+        AccountValidationError::QueryUrlScheme => translate(locale, Key::ValidationUrlScheme),
+    };
     match error {
         AccountValidationError::NameRequired | AccountValidationError::NameTooLong => {
-            window.set_editor_name_error(error.to_string().into());
+            window.set_editor_name_error(message.into());
         }
         AccountValidationError::QueryUrlRequired
         | AccountValidationError::QueryUrlInvalid
         | AccountValidationError::QueryUrlScheme => {
-            window.set_editor_query_url_error(error.to_string().into());
+            window.set_editor_query_url_error(message.into());
         }
     }
 }
@@ -877,36 +988,42 @@ fn show_window(window: &MainWindow) {
 }
 
 fn settings_update_from_window(window: &MainWindow) -> Result<SettingsUpdate, String> {
+    let locale = locale_from_index(window.get_settings_locale_index());
     let refresh_interval_minutes = parse_setting_number(
         &window.get_settings_refresh_interval(),
-        "Refresh interval",
+        locale,
+        Key::RefreshInterval,
         1,
         10_080,
     )?;
     let request_timeout_seconds = parse_setting_number(
         &window.get_settings_request_timeout(),
-        "Request timeout",
+        locale,
+        Key::RequestTimeout,
         1,
         300,
     )?;
     let low_remaining_percent = parse_setting_number(
         &window.get_settings_low_threshold(),
-        "Low threshold",
+        locale,
+        Key::LowThreshold,
         0,
         100,
     )? as u8;
     let critical_remaining_percent = parse_setting_number(
         &window.get_settings_critical_threshold(),
-        "Critical threshold",
+        locale,
+        Key::CriticalThreshold,
         0,
         100,
     )? as u8;
     if critical_remaining_percent > low_remaining_percent {
-        return Err("Critical threshold must not exceed the low threshold".to_string());
+        return Err(translate(locale, Key::ErrorCriticalThreshold).to_string());
     }
     let notify_after_consecutive_failures = parse_setting_number(
         &window.get_settings_failure_threshold(),
-        "Failure threshold",
+        locale,
+        Key::FailureThreshold,
         1,
         100,
     )?;
@@ -924,6 +1041,7 @@ fn settings_update_from_window(window: &MainWindow) -> Result<SettingsUpdate, St
         start_minimized: window.get_settings_start_minimized(),
         close_to_tray: window.get_settings_close_to_tray(),
         theme_index: window.get_settings_theme_index(),
+        locale,
         notifications_enabled: window.get_settings_notifications_enabled(),
         low_remaining_percent,
         critical_remaining_percent,
@@ -933,16 +1051,24 @@ fn settings_update_from_window(window: &MainWindow) -> Result<SettingsUpdate, St
 
 fn parse_setting_number(
     value: &str,
-    label: &str,
+    locale: Locale,
+    label: Key,
     minimum: u32,
     maximum: u32,
 ) -> Result<u32, String> {
-    let parsed = value
-        .trim()
-        .parse::<u32>()
-        .map_err(|_| format!("{label} must be a number"))?;
+    let parsed = value.trim().parse::<u32>().map_err(|_| {
+        format!(
+            "{} {}",
+            translate(locale, label),
+            translate(locale, Key::ErrorNumber)
+        )
+    })?;
     if !(minimum..=maximum).contains(&parsed) {
-        return Err(format!("{label} must be between {minimum} and {maximum}"));
+        return Err(format!(
+            "{} {} {minimum}–{maximum}",
+            translate(locale, label),
+            translate(locale, Key::ErrorRange)
+        ));
     }
     Ok(parsed)
 }
@@ -960,12 +1086,21 @@ fn apply_settings_update_to_state(state: &mut AppState, update: &SettingsUpdate)
         2 => crate::domain::ThemeMode::Dark,
         _ => crate::domain::ThemeMode::System,
     };
+    state.general_settings.locale = update.locale;
     state.notification_settings.enabled = update.notifications_enabled;
     state.notification_settings.low_remaining_percent = update.low_remaining_percent;
     state.notification_settings.critical_remaining_percent = update.critical_remaining_percent;
     state
         .notification_settings
         .notify_after_consecutive_failures = update.notify_after_consecutive_failures;
+}
+
+fn locale_from_index(index: i32) -> Locale {
+    match index {
+        1 => Locale::ZhTw,
+        2 => Locale::En,
+        _ => Locale::ZhCn,
+    }
 }
 
 #[cfg(test)]
@@ -1025,6 +1160,7 @@ mod tests {
         window.set_settings_critical_threshold("10".into());
         window.set_settings_failure_threshold("4".into());
         window.set_settings_theme_index(2);
+        window.set_settings_locale_index(2);
         window.set_settings_traffic_unit_index(1);
         window.set_settings_auto_refresh_enabled(false);
         let update = settings_update_from_window(&window).expect("valid settings");
@@ -1032,6 +1168,7 @@ mod tests {
         assert_eq!(update.request_timeout_seconds, 30);
         assert_eq!(update.traffic_unit, TrafficUnit::Binary);
         assert_eq!(update.theme_index, 2);
+        assert_eq!(update.locale, Locale::En);
         assert!(!update.auto_refresh_enabled);
 
         apply_settings_update_to_state(&mut state, &update);
@@ -1041,5 +1178,13 @@ mod tests {
         assert_eq!(state.general_settings.theme, crate::domain::ThemeMode::Dark);
         assert!(!state.general_settings.auto_refresh_enabled);
         assert_eq!(window.global::<crate::app::Theme>().get_mode(), 2);
+
+        state.general_settings.locale = Locale::ZhTw;
+        apply_settings_to_window(&window, &state);
+        assert_eq!(window.get_settings_locale_index(), 1);
+        assert_eq!(
+            window.global::<crate::app::Strings>().get_nav_overview(),
+            "總覽"
+        );
     }
 }

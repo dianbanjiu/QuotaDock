@@ -10,6 +10,7 @@ use crate::domain::{
     AccountQueryState, GeneralSettings, NotificationSettings, ProviderKind, SubscriptionAccount,
     TrafficUnit,
 };
+use crate::i18n::Locale;
 use crate::infrastructure::cache_store::{CacheError, CacheStore};
 use crate::infrastructure::config_store::{AppConfig, ConfigError, ConfigStore};
 use crate::infrastructure::credential_store::{
@@ -56,6 +57,7 @@ pub struct SettingsUpdate {
     pub start_minimized: bool,
     pub close_to_tray: bool,
     pub theme_index: i32,
+    pub locale: Locale,
     pub notifications_enabled: bool,
     pub low_remaining_percent: u8,
     pub critical_remaining_percent: u8,
@@ -74,6 +76,7 @@ impl std::fmt::Debug for SettingsUpdate {
             .field("start_minimized", &self.start_minimized)
             .field("close_to_tray", &self.close_to_tray)
             .field("theme_index", &self.theme_index)
+            .field("locale", &self.locale)
             .field("notifications_enabled", &self.notifications_enabled)
             .field("low_remaining_percent", &self.low_remaining_percent)
             .field(
@@ -421,7 +424,7 @@ impl ApplicationService {
         &self,
         account_id: Uuid,
     ) -> Result<AccountQueryState, ServiceError> {
-        let (account, traffic, alerts, notification_settings, previous_snapshot) = {
+        let (account, traffic, alerts, notification_settings, locale, previous_snapshot) = {
             let inner = self.lock_inner()?;
             let Some(account) = inner
                 .config
@@ -438,6 +441,7 @@ impl ApplicationService {
                 inner.traffic.clone(),
                 inner.alerts.clone(),
                 inner.config.notifications.clone(),
+                inner.config.general.locale,
                 previous_snapshot,
             )
         };
@@ -447,6 +451,7 @@ impl ApplicationService {
                 alerts.handle_success(
                     &account,
                     &notification_settings,
+                    locale,
                     previous_snapshot.as_ref(),
                     &snapshot,
                 )?;
@@ -454,7 +459,7 @@ impl ApplicationService {
             }
             Err(error) => {
                 traffic.record_failure(&account)?;
-                alerts.handle_failure(&account, &notification_settings)?;
+                alerts.handle_failure(&account, &notification_settings, locale)?;
                 match traffic.cached_snapshot_after_failure(&account)? {
                     Some(snapshot) => Ok(AccountQueryState::Stale {
                         snapshot,
@@ -620,6 +625,7 @@ fn apply_general_settings(general: &mut GeneralSettings, update: &SettingsUpdate
         2 => crate::domain::ThemeMode::Dark,
         _ => crate::domain::ThemeMode::System,
     };
+    general.locale = update.locale;
 }
 
 fn apply_notification_settings(notifications: &mut NotificationSettings, update: &SettingsUpdate) {
@@ -671,6 +677,7 @@ mod tests {
                 start_minimized: false,
                 close_to_tray: true,
                 theme_index: 2,
+                locale: Locale::ZhTw,
                 notifications_enabled: false,
                 low_remaining_percent: 15,
                 critical_remaining_percent: 7,
@@ -685,6 +692,7 @@ mod tests {
         assert!(state.accounts.is_empty());
         assert_eq!(state.general_settings.refresh_interval_minutes, 30);
         assert_eq!(state.general_settings.traffic_unit, TrafficUnit::Binary);
+        assert_eq!(state.general_settings.locale, Locale::ZhTw);
         assert_eq!(state.notification_settings.low_remaining_percent, 15);
         assert_eq!(state.notification_settings.critical_remaining_percent, 7);
         assert!(!schedule.auto_refresh_enabled);
@@ -1049,6 +1057,7 @@ mod tests {
             start_minimized: true,
             close_to_tray: true,
             theme_index: 0,
+            locale: Locale::ZhCn,
             notifications_enabled: true,
             low_remaining_percent: 20,
             critical_remaining_percent: 10,

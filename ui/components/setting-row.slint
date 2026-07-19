@@ -1,5 +1,6 @@
 import { Button, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
 
 export component SettingRow inherits Rectangle {
     in property <string> label;
@@ -58,7 +59,7 @@ export component NumericSettingRow inherits Rectangle {
         }
         Text { text: root.suffix; color: Theme.text-secondary; vertical-alignment: center; min-width: 30px; }
         Button {
-            text: "Apply";
+            text: Strings.apply;
             enabled: root.control-enabled;
             clicked => { root.committed(); }
         }

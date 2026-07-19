@@ -8,7 +8,7 @@ use thiserror::Error;
 
 use crate::domain::{GeneralSettings, NotificationSettings, SubscriptionAccount};
 
-pub const CURRENT_CONFIG_SCHEMA_VERSION: u32 = 1;
+pub const CURRENT_CONFIG_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -76,7 +76,7 @@ impl ConfigMigrator {
     }
 
     pub fn migrate_to_current(&self, mut value: Value) -> Result<Value, ConfigError> {
-        let mut version = schema_version(&value).unwrap_or(CURRENT_CONFIG_SCHEMA_VERSION);
+        let mut version = schema_version(&value).unwrap_or_else(|| inferred_schema_version(&value));
 
         while version < CURRENT_CONFIG_SCHEMA_VERSION {
             let migration = self
@@ -107,12 +107,15 @@ impl ConfigStore {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
-            migrator: ConfigMigrator::new(),
+            migrator: app_migrator(),
         }
     }
 
     pub fn with_migrator(path: PathBuf, migrator: ConfigMigrator) -> Self {
-        Self { path, migrator }
+        Self {
+            path,
+            migrator: migrator.with_migration(Box::new(LegacySingleAccountMigration)),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -129,6 +132,7 @@ impl ConfigStore {
                 self.save(&config)?;
                 Ok(config)
             }
+            Err(error @ ConfigError::Migration(_)) => Err(error),
             Err(primary_error) => match self.restore_from_backup() {
                 Ok(Some(config)) => Ok(config),
                 Ok(None) => {
@@ -152,7 +156,18 @@ impl ConfigStore {
             path: self.path.clone(),
             source,
         })?;
-        self.decode(&bytes, &self.path)
+        let raw_value: Value =
+            serde_json::from_slice(&bytes).map_err(|source| ConfigError::Json {
+                path: self.path.clone(),
+                source,
+            })?;
+        let original_version =
+            schema_version(&raw_value).unwrap_or_else(|| inferred_schema_version(&raw_value));
+        let config = self.decode_value(raw_value, &self.path)?;
+        if original_version < CURRENT_CONFIG_SCHEMA_VERSION {
+            self.save(&config)?;
+        }
+        Ok(config)
     }
 
     pub fn save(&self, config: &AppConfig) -> Result<(), ConfigError> {
@@ -164,6 +179,10 @@ impl ConfigStore {
             path: path.to_path_buf(),
             source,
         })?;
+        self.decode_value(value, path)
+    }
+
+    fn decode_value(&self, value: Value, path: &Path) -> Result<AppConfig, ConfigError> {
         let value = self.migrator.migrate_to_current(value)?;
 
         serde_json::from_value(value).map_err(|source| ConfigError::Json {
@@ -205,6 +224,84 @@ impl ConfigStore {
             path: corrupt_path,
             source,
         })
+    }
+}
+
+fn app_migrator() -> ConfigMigrator {
+    ConfigMigrator::new().with_migration(Box::new(LegacySingleAccountMigration))
+}
+
+struct LegacySingleAccountMigration;
+
+impl ConfigMigration for LegacySingleAccountMigration {
+    fn from_version(&self) -> u32 {
+        1
+    }
+
+    fn to_version(&self) -> u32 {
+        2
+    }
+
+    fn migrate(&self, mut value: Value) -> Result<Value, ConfigError> {
+        let object = value.as_object_mut().ok_or_else(|| {
+            ConfigError::Migration("configuration root must be an object".to_string())
+        })?;
+        let accounts_are_empty = object
+            .get("accounts")
+            .and_then(Value::as_array)
+            .is_none_or(Vec::is_empty);
+        if !accounts_are_empty || !object.contains_key("account_name") {
+            return Ok(value);
+        }
+
+        let name = object
+            .remove("account_name")
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .ok_or_else(|| {
+                ConfigError::Migration("legacy account_name must be a string".to_string())
+            })?;
+        let credential_key = remove_string(object, "credential_key")?
+            .or(remove_string(object, "query_url_credential_key")?)
+            .unwrap_or_else(|| "QuotaTray/account/legacy-primary".to_string());
+        let account_id = match remove_string(object, "account_id")? {
+            Some(value) => uuid::Uuid::parse_str(&value)
+                .map_err(|_| ConfigError::Migration("legacy account_id is invalid".to_string()))?,
+            None => uuid::Uuid::new_v4(),
+        };
+        object.remove("query_url");
+        object.insert(
+            "accounts".to_string(),
+            json!([{
+                "id": account_id,
+                "name": name,
+                "provider": "just_my_socks",
+                "enabled": true,
+                "credential_key": credential_key,
+                "refresh_interval_minutes": null
+            }]),
+        );
+        Ok(value)
+    }
+}
+
+fn remove_string(
+    object: &mut serde_json::Map<String, Value>,
+    key: &str,
+) -> Result<Option<String>, ConfigError> {
+    match object.remove(key) {
+        Some(Value::String(value)) => Ok(Some(value)),
+        Some(_) => Err(ConfigError::Migration(format!(
+            "legacy {key} must be a string"
+        ))),
+        None => Ok(None),
+    }
+}
+
+fn inferred_schema_version(value: &Value) -> u32 {
+    if value.get("account_name").is_some() {
+        1
+    } else {
+        CURRENT_CONFIG_SCHEMA_VERSION
     }
 }
 
@@ -469,6 +566,54 @@ mod tests {
             .expect("migrate config");
 
         assert_eq!(loaded.schema_version, CURRENT_CONFIG_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn migrates_legacy_single_account_and_preserves_credential_link() {
+        let temp = TempDir::new().expect("temp dir");
+        let path = temp.path().join("config.json");
+        fs::write(
+            &path,
+            r#"{
+                "schema_version": 1,
+                "general": {},
+                "notifications": {},
+                "account_name": "Legacy JMS",
+                "credential_key": "QuotaTray/account/legacy-key",
+                "query_url": "https://must-not-remain.test/?token=secret"
+            }"#,
+        )
+        .expect("write legacy config");
+
+        let store = ConfigStore::new(path.clone());
+        let migrated = store.load().expect("migrate legacy config");
+        let repeated = store.load().expect("load migrated config again");
+        let persisted = fs::read_to_string(path).expect("read migrated config");
+
+        assert_eq!(migrated.schema_version, CURRENT_CONFIG_SCHEMA_VERSION);
+        assert_eq!(migrated.accounts.len(), 1);
+        assert_eq!(migrated.accounts[0].name, "Legacy JMS");
+        assert_eq!(
+            migrated.accounts[0].credential_key,
+            "QuotaTray/account/legacy-key"
+        );
+        assert_eq!(repeated, migrated);
+        assert!(!persisted.contains("must-not-remain"));
+        assert!(!persisted.contains("account_name"));
+    }
+
+    #[test]
+    fn migration_failure_preserves_original_file() {
+        let temp = TempDir::new().expect("temp dir");
+        let path = temp.path().join("config.json");
+        let original = r#"{"schema_version":1,"account_name":42}"#;
+        fs::write(&path, original).expect("write invalid legacy config");
+
+        let result = ConfigStore::new(path.clone()).load_or_default();
+
+        assert!(matches!(result, Err(ConfigError::Migration(_))));
+        assert_eq!(fs::read_to_string(&path).expect("read original"), original);
+        assert!(!path.with_extension("json.corrupt").exists());
     }
 
     #[test]

@@ -46,7 +46,7 @@ export component AccountDetailsPage inherits Rectangle {
             StatusBadge { status-text: root.account.status-text; status-kind: root.account.status-kind; width: 112px; }
             Button {
                 text: root.account.is-refreshing ? "Refreshing..." : "Refresh";
-                enabled: !root.account.is-refreshing;
+                enabled: !root.account.is-refreshing && root.account.enabled;
                 clicked => { root.refresh-requested(root.account.id); }
             }
             Button { text: "Edit"; clicked => { root.edit-requested(root.account.id); } }

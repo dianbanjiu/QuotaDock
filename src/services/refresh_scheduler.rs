@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::domain::{AccountQueryState, SubscriptionAccount};
 use crate::services::ServiceError;
+use crate::services::account_service::{AccountDraft, ConnectionTestResult};
 use crate::services::app_service::SettingsUpdate;
 use crate::services::state::AppState;
 
@@ -33,7 +34,10 @@ pub enum RefreshSchedulerEvent {
     SettingsReloaded,
     Paused,
     Resumed,
-    ConnectionTestFinished(Result<(), String>),
+    ConnectionTestFinished(Result<ConnectionTestResult, String>),
+    AccountSaveFinished(Result<AppState, String>),
+    AccountDeleteFinished(Result<AppState, String>),
+    AccountEnabledFinished(Result<AppState, String>),
     SettingsSaveFinished(Result<AppState, String>),
     StartupChangeFinished(Result<AppState, String>),
     Stopped,
@@ -45,7 +49,10 @@ pub enum SchedulerCommand {
     RefreshNow(Uuid),
     RefreshAll,
     ReloadSettings,
-    TestConnection(String),
+    TestConnection(AccountDraft),
+    SaveAccount(AccountDraft),
+    DeleteAccount(Uuid),
+    SetAccountEnabled(Uuid, bool),
     SaveSettings(SettingsUpdate),
     SetStartWithWindows(bool),
     Pause,
@@ -65,6 +72,16 @@ impl std::fmt::Debug for SchedulerCommand {
             Self::TestConnection(_) => formatter
                 .debug_tuple("TestConnection")
                 .field(&"<redacted>")
+                .finish(),
+            Self::SaveAccount(draft) => formatter.debug_tuple("SaveAccount").field(draft).finish(),
+            Self::DeleteAccount(account_id) => formatter
+                .debug_tuple("DeleteAccount")
+                .field(account_id)
+                .finish(),
+            Self::SetAccountEnabled(account_id, enabled) => formatter
+                .debug_tuple("SetAccountEnabled")
+                .field(account_id)
+                .field(enabled)
                 .finish(),
             Self::SaveSettings(update) => {
                 formatter.debug_tuple("SaveSettings").field(update).finish()
@@ -97,7 +114,17 @@ impl Default for RefreshSchedulerOptions {
 pub trait RefreshExecutor: Send + Sync {
     fn refresh_schedule_config(&self) -> Result<RefreshScheduleConfig, ServiceError>;
     async fn refresh_account(&self, account_id: Uuid) -> Result<AccountQueryState, ServiceError>;
-    async fn test_connection(&self, query_url: String) -> Result<(), ServiceError>;
+    async fn test_account_connection(
+        &self,
+        draft: AccountDraft,
+    ) -> Result<ConnectionTestResult, ServiceError>;
+    fn save_account(&self, draft: AccountDraft) -> Result<AppState, ServiceError>;
+    fn delete_account(&self, account_id: Uuid) -> Result<AppState, ServiceError>;
+    fn set_account_enabled(
+        &self,
+        account_id: Uuid,
+        enabled: bool,
+    ) -> Result<AppState, ServiceError>;
     fn save_settings(&self, update: SettingsUpdate) -> Result<AppState, ServiceError>;
     fn set_start_with_windows(&self, enabled: bool) -> Result<AppState, ServiceError>;
 }
@@ -157,7 +184,26 @@ impl RefreshScheduler {
     }
 
     pub fn test_connection(&self, query_url: String) {
-        self.send_command(SchedulerCommand::TestConnection(query_url));
+        self.test_account_connection(AccountDraft {
+            query_url,
+            ..AccountDraft::default()
+        });
+    }
+
+    pub fn test_account_connection(&self, draft: AccountDraft) {
+        self.send_command(SchedulerCommand::TestConnection(draft));
+    }
+
+    pub fn save_account(&self, draft: AccountDraft) {
+        self.send_command(SchedulerCommand::SaveAccount(draft));
+    }
+
+    pub fn delete_account(&self, account_id: Uuid) {
+        self.send_command(SchedulerCommand::DeleteAccount(account_id));
+    }
+
+    pub fn set_account_enabled(&self, account_id: Uuid, enabled: bool) {
+        self.send_command(SchedulerCommand::SetAccountEnabled(account_id, enabled));
     }
 
     pub fn save_settings(&self, update: SettingsUpdate) {
@@ -205,7 +251,7 @@ enum RuntimeMessage {
         account_id: Uuid,
         query_state: AccountQueryState,
     },
-    ConnectionTestFinished(Result<(), String>),
+    ConnectionTestFinished(Result<ConnectionTestResult, String>),
 }
 
 struct SchedulerRuntime {
@@ -214,7 +260,8 @@ struct SchedulerRuntime {
     sender: mpsc::UnboundedSender<RuntimeMessage>,
     receiver: mpsc::UnboundedReceiver<RuntimeMessage>,
     config: RefreshScheduleConfig,
-    refreshing: HashSet<Uuid>,
+    refreshing: HashMap<Uuid, tokio::task::AbortHandle>,
+    connection_test_running: bool,
     paused: bool,
     next_due: Option<Instant>,
     startup_delay: Duration,
@@ -248,7 +295,8 @@ async fn run_scheduler(
         receiver,
         next_due: next_due_for(&config, options.startup_delay),
         config,
-        refreshing: HashSet::new(),
+        refreshing: HashMap::new(),
+        connection_test_running: false,
         paused: false,
         startup_delay: options.startup_delay,
     };
@@ -306,6 +354,7 @@ impl SchedulerRuntime {
                 false
             }
             RuntimeMessage::ConnectionTestFinished(result) => {
+                self.connection_test_running = false;
                 (self.events)(RefreshSchedulerEvent::ConnectionTestFinished(result));
                 false
             }
@@ -326,8 +375,41 @@ impl SchedulerRuntime {
                 self.reload_settings();
                 false
             }
-            SchedulerCommand::TestConnection(query_url) => {
-                self.start_connection_test(query_url);
+            SchedulerCommand::TestConnection(draft) => {
+                self.start_connection_test(draft);
+                false
+            }
+            SchedulerCommand::SaveAccount(draft) => {
+                let result = self
+                    .executor
+                    .save_account(draft)
+                    .map_err(|error| error.to_string());
+                if result.is_ok() {
+                    self.reload_settings();
+                }
+                (self.events)(RefreshSchedulerEvent::AccountSaveFinished(result));
+                false
+            }
+            SchedulerCommand::DeleteAccount(account_id) => {
+                let result = self
+                    .executor
+                    .delete_account(account_id)
+                    .map_err(|error| error.to_string());
+                if result.is_ok() {
+                    self.reload_settings();
+                }
+                (self.events)(RefreshSchedulerEvent::AccountDeleteFinished(result));
+                false
+            }
+            SchedulerCommand::SetAccountEnabled(account_id, enabled) => {
+                let result = self
+                    .executor
+                    .set_account_enabled(account_id, enabled)
+                    .map_err(|error| error.to_string());
+                if result.is_ok() {
+                    self.reload_settings();
+                }
+                (self.events)(RefreshSchedulerEvent::AccountEnabledFinished(result));
                 false
             }
             SchedulerCommand::SaveSettings(update) => {
@@ -378,6 +460,21 @@ impl SchedulerRuntime {
         match self.executor.refresh_schedule_config() {
             Ok(config) => {
                 self.config = config;
+                let scheduled = self
+                    .config
+                    .accounts
+                    .iter()
+                    .filter(|account| account.enabled)
+                    .map(|account| account.id)
+                    .collect::<HashSet<_>>();
+                self.refreshing.retain(|account_id, task| {
+                    if scheduled.contains(account_id) {
+                        true
+                    } else {
+                        task.abort();
+                        false
+                    }
+                });
                 self.next_due = next_due_for(&self.config, self.config.refresh_interval);
                 (self.events)(RefreshSchedulerEvent::SettingsReloaded);
             }
@@ -412,7 +509,7 @@ impl SchedulerRuntime {
             return;
         }
 
-        if !self.refreshing.insert(account_id) {
+        if self.refreshing.contains_key(&account_id) {
             debug!(%account_id, "refresh skipped because account is already refreshing");
             return;
         }
@@ -420,7 +517,7 @@ impl SchedulerRuntime {
         (self.events)(RefreshSchedulerEvent::RefreshStarted(account_id));
         let executor = self.executor.clone();
         let sender = self.sender.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let query_state = match executor.refresh_account(account_id).await {
                 Ok(query_state) => query_state,
                 Err(error) => AccountQueryState::Failed {
@@ -432,14 +529,20 @@ impl SchedulerRuntime {
                 query_state,
             });
         });
+        self.refreshing.insert(account_id, task.abort_handle());
     }
 
-    fn start_connection_test(&mut self, query_url: String) {
+    fn start_connection_test(&mut self, draft: AccountDraft) {
+        if self.connection_test_running {
+            debug!("connection test skipped because one is already running");
+            return;
+        }
+        self.connection_test_running = true;
         let executor = self.executor.clone();
         let sender = self.sender.clone();
         tokio::spawn(async move {
             let result = executor
-                .test_connection(query_url)
+                .test_account_connection(draft)
                 .await
                 .map_err(|error| error.to_string());
             let _ = sender.send(RuntimeMessage::ConnectionTestFinished(result));
@@ -532,6 +635,23 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn reload_aborts_refresh_for_removed_account() {
+        let account_id = Uuid::new_v4();
+        let executor = Arc::new(FakeExecutor::new(vec![account(account_id)]).with_pending(true));
+        let events = CapturedEvents::default();
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let mut runtime = runtime(executor.clone(), events.handler(), sender, receiver);
+        runtime.start_refresh(account_id);
+        assert!(runtime.refreshing.contains_key(&account_id));
+
+        executor.replace_accounts(Vec::new());
+        runtime.reload_settings();
+
+        assert!(!runtime.refreshing.contains_key(&account_id));
+        assert!(runtime.config.accounts.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn failed_refresh_preserves_cached_state_from_executor() {
         let account_id = Uuid::new_v4();
         let stale = AccountQueryState::Stale {
@@ -564,7 +684,7 @@ mod tests {
         advance(Duration::from_millis(1)).await;
         drain_finished(&mut runtime).await;
 
-        assert!(!runtime.refreshing.contains(&account_id));
+        assert!(!runtime.refreshing.contains_key(&account_id));
         assert!(events.contains_finished(account_id));
     }
 
@@ -601,7 +721,10 @@ mod tests {
 
         let test_debug = format!(
             "{:?}",
-            SchedulerCommand::TestConnection(query_url.to_string())
+            SchedulerCommand::TestConnection(AccountDraft {
+                query_url: query_url.to_string(),
+                ..AccountDraft::default()
+            })
         );
         let mut update = settings_update();
         update.just_my_socks_query_url = query_url.to_string();
@@ -627,7 +750,8 @@ mod tests {
             receiver,
             next_due: next_due_for(&config, Duration::from_millis(10)),
             config,
-            refreshing: HashSet::new(),
+            refreshing: HashMap::new(),
+            connection_test_running: false,
             paused: false,
             startup_delay: Duration::from_millis(10),
         }
@@ -777,8 +901,31 @@ mod tests {
                 .unwrap_or(AccountQueryState::Available(snapshot(account_id))))
         }
 
-        async fn test_connection(&self, _query_url: String) -> Result<(), ServiceError> {
-            Ok(())
+        async fn test_account_connection(
+            &self,
+            _draft: AccountDraft,
+        ) -> Result<ConnectionTestResult, ServiceError> {
+            Ok(ConnectionTestResult {
+                total_bytes: 100,
+                used_bytes: 25,
+                remaining_bytes: 75,
+            })
+        }
+
+        fn save_account(&self, _draft: AccountDraft) -> Result<AppState, ServiceError> {
+            Err(unconfigured_error("account save"))
+        }
+
+        fn delete_account(&self, _account_id: Uuid) -> Result<AppState, ServiceError> {
+            Err(unconfigured_error("account delete"))
+        }
+
+        fn set_account_enabled(
+            &self,
+            _account_id: Uuid,
+            _enabled: bool,
+        ) -> Result<AppState, ServiceError> {
+            Err(unconfigured_error("account enabled change"))
         }
 
         fn save_settings(&self, _update: SettingsUpdate) -> Result<AppState, ServiceError> {
@@ -804,6 +951,12 @@ mod tests {
                 ),
             ))
         }
+    }
+
+    fn unconfigured_error(operation: &str) -> ServiceError {
+        ServiceError::Config(crate::infrastructure::config_store::ConfigError::Migration(
+            format!("{operation} is not configured for this test"),
+        ))
     }
 
     #[derive(Default)]

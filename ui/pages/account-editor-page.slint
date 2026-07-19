@@ -1,0 +1,173 @@
+import { Button, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { ConfirmationDialog } from "../components/confirmation-dialog.slint";
+import { ProviderForm } from "../components/provider-form.slint";
+import { Theme } from "../theme/tokens.slint";
+
+export component AccountEditorPage inherits Rectangle {
+    in-out property <int> mode;
+    in-out property <string> account-id;
+    in-out property <int> provider-index;
+    in-out property <string> account-name;
+    in-out property <string> query-url;
+    in-out property <bool> query-url-revealed;
+    in-out property <bool> enabled: true;
+    in-out property <bool> is-testing;
+    in-out property <bool> is-saving;
+    in-out property <bool> has-unsaved-changes;
+    in-out property <string> name-error;
+    in-out property <string> query-url-error;
+    in-out property <string> test-status;
+    in-out property <string> test-total;
+    in-out property <string> test-used;
+    in-out property <string> test-remaining;
+
+    callback back-requested();
+    callback test-requested();
+    callback save-requested();
+
+    property <bool> confirm-discard: false;
+    background: #00000000;
+
+    VerticalBox {
+        spacing: 12px;
+
+        HorizontalBox {
+            height: 38px;
+            Button {
+                text: "← Overview";
+                clicked => {
+                    if (root.has-unsaved-changes) {
+                        root.confirm-discard = true;
+                    } else {
+                        root.back-requested();
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        Text {
+            text: root.mode == 0 ? "Add Account" : "Edit Account";
+            font-size: 25px;
+            font-weight: 700;
+            color: Theme.text-primary;
+        }
+
+        editor-scroll := ScrollView {
+            vertical-stretch: 1;
+            viewport-width: self.width;
+            viewport-height: max(self.visible-height, editor-content.preferred-height);
+
+            editor-content := VerticalBox {
+                width: editor-scroll.visible-width - 14px;
+                height: editor-scroll.viewport-height;
+                spacing: 12px;
+                padding-bottom: 12px;
+
+                Text { text: "Provider"; font-size: 12px; color: Theme.text-secondary; }
+                Button {
+                    text: root.provider-index == 0 ? "Just My Socks" : "Unsupported provider";
+                    enabled: false;
+                    min-width: 260px;
+                    horizontal-stretch: 0;
+                }
+
+                Text { text: "Account name"; font-size: 12px; color: Theme.text-secondary; }
+                LineEdit {
+                    text <=> root.account-name;
+                    edited => {
+                        root.has-unsaved-changes = true;
+                        root.name-error = "";
+                    }
+                }
+                Text {
+                    visible: root.name-error != "";
+                    text: root.name-error;
+                    height: root.name-error != "" ? 18px : 0px;
+                    font-size: 12px;
+                    color: Theme.error-accent;
+                }
+
+                ProviderForm {
+                    provider-index: root.provider-index;
+                    query-url <=> root.query-url;
+                    query-url-revealed <=> root.query-url-revealed;
+                    query-url-error <=> root.query-url-error;
+                    form-edited => { root.has-unsaved-changes = true; }
+                }
+
+                HorizontalBox {
+                    Text { text: "Account enabled"; color: Theme.text-secondary; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: root.enabled ? "Enabled" : "Disabled";
+                        clicked => {
+                            root.enabled = !root.enabled;
+                            root.has-unsaved-changes = true;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.test-status != "";
+                    height: root.test-status != "" ? 116px : 0px;
+                    background: Theme.surface;
+                    border-color: Theme.border;
+                    border-width: 1px;
+                    border-radius: 6px;
+
+                    VerticalBox {
+                        padding: 14px;
+                        spacing: 5px;
+                        Text { text: root.test-status; font-weight: 700; color: Theme.text-primary; }
+                        Text { visible: root.test-total != ""; text: "Total: " + root.test-total; color: Theme.text-secondary; }
+                        Text { visible: root.test-used != ""; text: "Used: " + root.test-used; color: Theme.text-secondary; }
+                        Text { visible: root.test-remaining != ""; text: "Remaining: " + root.test-remaining; color: Theme.text-secondary; }
+                    }
+                }
+
+                HorizontalBox {
+                    alignment: end;
+                    spacing: 8px;
+                    Button {
+                        text: root.is-testing ? "Testing..." : "Test Connection";
+                        enabled: !root.is-testing && !root.is-saving;
+                        clicked => { root.test-requested(); }
+                    }
+                    Button {
+                        text: "Cancel";
+                        enabled: !root.is-testing && !root.is-saving;
+                        clicked => {
+                            if (root.has-unsaved-changes) {
+                                root.confirm-discard = true;
+                            } else {
+                                root.back-requested();
+                            }
+                        }
+                    }
+                    Button {
+                        text: root.is-saving ? "Saving..." : "Save";
+                        enabled: !root.is-testing && !root.is-saving;
+                        clicked => { root.save-requested(); }
+                    }
+                }
+            }
+        }
+    }
+
+    ConfirmationDialog {
+        visible: root.confirm-discard;
+        width: parent.width;
+        height: parent.height;
+        title: "Discard unsaved changes?";
+        message: "Your account changes have not been saved.";
+        confirm-text: "Discard";
+        cancel-text: "Stay";
+        cancelled => { root.confirm-discard = false; }
+        confirmed => {
+            root.confirm-discard = false;
+            root.has-unsaved-changes = false;
+            root.back-requested();
+        }
+    }
+}

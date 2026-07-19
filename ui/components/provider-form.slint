@@ -1,0 +1,61 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+
+/// Dispatches provider-specific fields without exposing provider infrastructure to Slint.
+export component ProviderForm inherits VerticalBox {
+    in property <int> provider-index;
+    in-out property <string> query-url;
+    in-out property <bool> query-url-revealed;
+    in-out property <string> query-url-error;
+    callback form-edited();
+
+    visible: root.provider-index == 0;
+    spacing: 8px;
+
+    Text { text: "Query URL"; font-size: 12px; color: Theme.text-secondary; }
+    Rectangle {
+        height: 40px;
+
+        Rectangle {
+            visible: !root.query-url-revealed;
+            background: Theme.surface;
+            border-color: Theme.border;
+            border-width: 1px;
+            border-radius: 4px;
+            Text {
+                text: root.query-url == "" ? "Enter a query URL" : "••••••••••••••••";
+                x: 10px;
+                width: parent.width - 20px;
+                vertical-alignment: center;
+                color: Theme.text-secondary;
+            }
+        }
+
+        LineEdit {
+            visible: root.query-url-revealed;
+            width: parent.width;
+            height: parent.height;
+            text <=> root.query-url;
+            edited => {
+                root.query-url-error = "";
+                root.form-edited();
+            }
+        }
+    }
+
+    HorizontalBox {
+        alignment: end;
+        Button {
+            text: root.query-url-revealed ? "Hide" : "Show";
+            clicked => { root.query-url-revealed = !root.query-url-revealed; }
+        }
+    }
+
+    Text {
+        visible: root.query-url-error != "";
+        text: root.query-url-error;
+        height: root.query-url-error != "" ? 18px : 0px;
+        font-size: 12px;
+        color: Theme.error-accent;
+    }
+}

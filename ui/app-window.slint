@@ -1,9 +1,11 @@
 import { Button, CheckBox, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
 import { AccountCardData } from "components/account-card.slint";
 import { PageHeader } from "components/page-header.slint";
+import { ConfirmationDialog } from "components/confirmation-dialog.slint";
 import { SideNavigation } from "components/side-navigation.slint";
 import { OverviewPage } from "pages/overview-page.slint";
 import { AccountDetailsPage } from "pages/account-details-page.slint";
+import { AccountEditorPage } from "pages/account-editor-page.slint";
 import { Theme } from "theme/tokens.slint";
 
 export component MainWindow inherits Window {
@@ -18,6 +20,27 @@ export component MainWindow inherits Window {
     in-out property <[AccountCardData]> overview-accounts;
     in-out property <AccountCardData> details-account;
     in-out property <bool> details-has-account: false;
+
+    in-out property <int> editor-mode: 0;
+    in-out property <string> editor-account-id: "";
+    in-out property <int> editor-provider-index: 0;
+    in-out property <string> editor-account-name: "Just My Socks";
+    in-out property <string> editor-query-url: "";
+    in-out property <bool> editor-query-url-revealed: false;
+    in-out property <bool> editor-enabled: true;
+    in-out property <bool> editor-is-testing: false;
+    in-out property <bool> editor-is-saving: false;
+    in-out property <bool> editor-has-unsaved-changes: false;
+    in-out property <string> editor-name-error: "";
+    in-out property <string> editor-query-url-error: "";
+    in-out property <string> editor-test-status: "";
+    in-out property <string> editor-test-total: "";
+    in-out property <string> editor-test-used: "";
+    in-out property <string> editor-test-remaining: "";
+
+    property <bool> delete-confirmation-visible: false;
+    property <string> delete-account-id: "";
+    property <string> delete-account-name: "";
 
     in-out property <string> settings-account-name: "Just My Socks";
     in-out property <string> settings-query-url: "";
@@ -41,6 +64,11 @@ export component MainWindow inherits Window {
     callback view-account-details-requested(string);
     callback navigate-overview-requested();
     callback edit-account-requested(string);
+    callback test-editor-connection-requested();
+    callback save-account-requested();
+    callback test-saved-account-requested(string);
+    callback account-enabled-requested(string, bool);
+    callback delete-account-requested(string);
     callback save-settings-requested();
     callback test-connection-requested();
     callback toggle-query-url-requested();
@@ -49,6 +77,8 @@ export component MainWindow inherits Window {
         spacing: 0px;
 
         SideNavigation {
+            visible: root.current-page != 3;
+            width: root.current-page == 3 ? 0px : 156px;
             current-page: root.current-page;
             overview-requested => { root.current-page = 0; }
             settings-requested => { root.current-page = 1; }
@@ -69,6 +99,14 @@ export component MainWindow inherits Window {
                 add-account-requested => { root.add-account-requested(); }
                 refresh-account-requested(id) => { root.refresh-account-requested(id); }
                 open-account-requested(id) => { root.view-account-details-requested(id); }
+                edit-account-requested(id) => { root.edit-account-requested(id); }
+                test-account-requested(id) => { root.test-saved-account-requested(id); }
+                account-enabled-requested(id, enabled) => { root.account-enabled-requested(id, enabled); }
+                delete-account-requested(id, name) => {
+                    root.delete-account-id = id;
+                    root.delete-account-name = name;
+                    root.delete-confirmation-visible = true;
+                }
             }
 
             AccountDetailsPage {
@@ -82,6 +120,33 @@ export component MainWindow inherits Window {
                 back-requested => { root.navigate-overview-requested(); }
                 refresh-requested(id) => { root.refresh-account-requested(id); }
                 edit-requested(id) => { root.edit-account-requested(id); }
+            }
+
+            AccountEditorPage {
+                visible: root.current-page == 3;
+                x: 24px;
+                y: 22px;
+                width: parent.width - 48px;
+                height: parent.height - 44px;
+                mode <=> root.editor-mode;
+                account-id <=> root.editor-account-id;
+                provider-index <=> root.editor-provider-index;
+                account-name <=> root.editor-account-name;
+                query-url <=> root.editor-query-url;
+                query-url-revealed <=> root.editor-query-url-revealed;
+                enabled <=> root.editor-enabled;
+                is-testing <=> root.editor-is-testing;
+                is-saving <=> root.editor-is-saving;
+                has-unsaved-changes <=> root.editor-has-unsaved-changes;
+                name-error <=> root.editor-name-error;
+                query-url-error <=> root.editor-query-url-error;
+                test-status <=> root.editor-test-status;
+                test-total <=> root.editor-test-total;
+                test-used <=> root.editor-test-used;
+                test-remaining <=> root.editor-test-remaining;
+                back-requested => { root.navigate-overview-requested(); }
+                test-requested => { root.test-editor-connection-requested(); }
+                save-requested => { root.save-account-requested(); }
             }
 
             settings-page := Rectangle {
@@ -231,6 +296,20 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    ConfirmationDialog {
+        visible: root.delete-confirmation-visible;
+        width: parent.width;
+        height: parent.height;
+        title: "Delete account “" + root.delete-account-name + "”?";
+        message: "This does not affect the provider account, but removes its local configuration, credential, and cache.";
+        confirm-text: "Delete";
+        cancelled => { root.delete-confirmation-visible = false; }
+        confirmed => {
+            root.delete-confirmation-visible = false;
+            root.delete-account-requested(root.delete-account-id);
         }
     }
 }

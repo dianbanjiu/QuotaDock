@@ -29,6 +29,10 @@ The current implementation provides:
 - Compact left navigation and a componentized Overview page with an empty state, top-level Add Account entry, account cards, per-account refresh state, and status badges.
 - Left-aligned traffic progress with bounded ratios, explicit used/remaining text, and distinct unknown and over-quota states.
 - Account details page with explicit traffic totals and percentages, reset and last-success metadata, recent-error display, refresh/edit actions, and a lightweight history placeholder.
+- Provider-aware account editor for adding and editing Just My Socks accounts, testing unsaved connection data, validating fields, and confirming discarded changes.
+- Multi-account cards with per-account refresh, details, edit, connection test, enable/disable, and confirmed deletion actions.
+- Transactional account persistence keeps query URLs in Credential Manager and removes an account's credential, cache, and refresh schedule on deletion.
+- Automatic migration from the legacy single-account configuration shape to the versioned account array, preserving the credential key.
 - Settings screen for account metadata, Just My Socks query URL entry, connection testing, refresh/display/startup/window/notification preferences, and URL show/hide behavior.
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
 - Single-threaded Tokio refresh scheduler with command-driven manual refresh, automatic refresh, pause/resume, settings reload, and shutdown.
@@ -69,9 +73,9 @@ Uninstall removes program files and the startup registry value. User configurati
 ## Usage
 
 1. Launch QuotaDock from the Start Menu or `target\release\quota-dock.exe`.
-2. Open Settings from the tray menu.
+2. Select Add Account on the Overview page.
 3. Enter an account name and the Just My Socks traffic query URL.
-4. Use Test to validate the URL, then Save.
+4. Use Test Connection to validate the URL, then Save.
 5. Use Refresh Now from the window or tray menu for a manual refresh.
 
 The window close button hides to tray while `Close to tray` is enabled. Disable it to make the close button exit, or use Exit from the tray menu; both exit paths stop the scheduler and release the single-instance guard.
@@ -108,7 +112,7 @@ To add another provider:
 2. Implement `SubscriptionProvider` in `src/providers/`.
 3. Register the provider in `src/providers/registry.rs` or the service construction path.
 4. Add provider-specific tests for HTTP status handling, response validation, sensitive logging, and traffic math.
-5. Extend settings UI only through presentation/service state, not by making the UI call provider or infrastructure code directly.
+5. Extend the account editor through presentation/service state and a provider-specific form, never by making UI call provider or infrastructure code directly.
 
 ## Release Measurements
 

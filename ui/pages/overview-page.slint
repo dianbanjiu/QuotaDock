@@ -9,6 +9,10 @@ export component OverviewPage inherits Rectangle {
     callback add-account-requested();
     callback refresh-account-requested(string);
     callback open-account-requested(string);
+    callback edit-account-requested(string);
+    callback test-account-requested(string);
+    callback account-enabled-requested(string, bool);
+    callback delete-account-requested(string, string);
 
     background: #00000000;
 
@@ -44,6 +48,10 @@ export component OverviewPage inherits Rectangle {
                     data: account;
                     refresh-requested(id) => { root.refresh-account-requested(id); }
                     open-details-requested(id) => { root.open-account-requested(id); }
+                    edit-requested(id) => { root.edit-account-requested(id); }
+                    test-requested(id) => { root.test-account-requested(id); }
+                    enabled-change-requested(id, enabled) => { root.account-enabled-requested(id, enabled); }
+                    delete-requested(id, name) => { root.delete-account-requested(id, name); }
                 }
             }
         }

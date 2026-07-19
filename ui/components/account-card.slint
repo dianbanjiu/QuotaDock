@@ -22,6 +22,7 @@ export struct AccountCardData {
     has-snapshot: bool,
     has-valid-usage: bool,
     is-over-quota: bool,
+    enabled: bool,
 }
 
 component MetaValue inherits VerticalBox {
@@ -47,8 +48,14 @@ export component AccountCard inherits Rectangle {
     in property <AccountCardData> data;
     callback refresh-requested(string);
     callback open-details-requested(string);
+    callback edit-requested(string);
+    callback test-requested(string);
+    callback enabled-change-requested(string, bool);
+    callback delete-requested(string, string);
 
-    height: 218px;
+    property <bool> actions-open: false;
+
+    height: root.actions-open ? 264px : 218px;
     background: Theme.surface;
     border-color: Theme.border;
     border-width: 1px;
@@ -89,9 +96,15 @@ export component AccountCard inherits Rectangle {
 
             Button {
                 text: root.data.is-refreshing ? "Refreshing..." : "Refresh";
-                enabled: !root.data.is-refreshing;
+                enabled: !root.data.is-refreshing && root.data.enabled;
                 min-width: 104px;
                 clicked => { root.refresh-requested(root.data.id); }
+            }
+
+            Button {
+                text: root.actions-open ? "Close" : "More";
+                min-width: 72px;
+                clicked => { root.actions-open = !root.actions-open; }
             }
         }
 
@@ -142,6 +155,22 @@ export component AccountCard inherits Rectangle {
             TouchArea {
                 clicked => { root.open-details-requested(root.data.id); }
             }
+        }
+
+        HorizontalBox {
+            visible: root.actions-open;
+            height: root.actions-open ? 34px : 0px;
+            alignment: end;
+            spacing: 6px;
+
+            Button { text: "Details"; clicked => { root.open-details-requested(root.data.id); } }
+            Button { text: "Edit"; clicked => { root.edit-requested(root.data.id); } }
+            Button { text: "Test"; clicked => { root.test-requested(root.data.id); } }
+            Button {
+                text: root.data.enabled ? "Disable" : "Enable";
+                clicked => { root.enabled-change-requested(root.data.id, !root.data.enabled); }
+            }
+            Button { text: "Delete"; clicked => { root.delete-requested(root.data.id, root.data.name); } }
         }
     }
 }

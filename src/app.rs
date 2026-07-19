@@ -134,6 +134,31 @@ fn configure_window(window: &MainWindow, controller: &AppController) {
     });
 
     let controller_clone = controller.clone();
+    window.on_test_editor_connection_requested(move || {
+        controller_clone.test_editor_connection();
+    });
+
+    let controller_clone = controller.clone();
+    window.on_save_account_requested(move || {
+        controller_clone.save_account_from_editor();
+    });
+
+    let controller_clone = controller.clone();
+    window.on_test_saved_account_requested(move |account_id| {
+        controller_clone.test_saved_account(&account_id);
+    });
+
+    let controller_clone = controller.clone();
+    window.on_account_enabled_requested(move |account_id, enabled| {
+        controller_clone.set_account_enabled(&account_id, enabled);
+    });
+
+    let controller_clone = controller.clone();
+    window.on_delete_account_requested(move |account_id| {
+        controller_clone.delete_account(&account_id);
+    });
+
+    let controller_clone = controller.clone();
     window.on_save_settings_requested(move || {
         controller_clone.save_settings_from_ui();
     });

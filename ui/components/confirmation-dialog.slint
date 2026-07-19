@@ -1,0 +1,44 @@
+import { Button, HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { Theme } from "../theme/tokens.slint";
+
+export component ConfirmationDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> message;
+    in property <string> confirm-text: "Confirm";
+    in property <string> cancel-text: "Cancel";
+    callback confirmed();
+    callback cancelled();
+
+    background: #00000066;
+
+    Rectangle {
+        width: min(440px, parent.width - 48px);
+        height: 190px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        border-radius: 8px;
+        border-color: Theme.border;
+        border-width: 1px;
+
+        VerticalBox {
+            padding: 22px;
+            spacing: 14px;
+
+            Text { text: root.title; font-size: 19px; font-weight: 700; color: Theme.text-primary; }
+            Text {
+                text: root.message;
+                wrap: word-wrap;
+                font-size: 13px;
+                color: Theme.text-secondary;
+                vertical-stretch: 1;
+            }
+            HorizontalBox {
+                alignment: end;
+                spacing: 8px;
+                Button { text: root.cancel-text; clicked => { root.cancelled(); } }
+                Button { text: root.confirm-text; clicked => { root.confirmed(); } }
+            }
+        }
+    }
+}

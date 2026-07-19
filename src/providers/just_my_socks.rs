@@ -381,7 +381,7 @@ mod tests {
         assert!(!displayed.contains(&full_url));
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "current_thread")]
     async fn logs_do_not_include_sensitive_url_or_query_parameters() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))

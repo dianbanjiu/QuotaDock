@@ -5,11 +5,14 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use crate::app::{AccountCardData, AppTray, MainWindow};
 use crate::domain::{AccountQueryState, TrafficUnit};
 use crate::presentation::state::{AccountStatusKind, TrayIconStatus};
-use crate::presentation::ui_mapper::{account_card_view_model, tray_view_state};
+use crate::presentation::ui_mapper::{account_card_view_model, format_bytes, tray_view_state};
 use crate::services::refresh_scheduler::{
     RefreshExecutor, RefreshScheduler, RefreshSchedulerEvent, RefreshSchedulerOptions,
 };
-use crate::services::{AppState, ApplicationService, SettingsUpdate};
+use crate::services::{
+    AccountDraft, AccountValidationError, AppState, ApplicationService, ConnectionTestResult,
+    SettingsUpdate,
+};
 
 #[derive(Clone)]
 pub struct AppController {
@@ -20,6 +23,7 @@ struct AppControllerInner {
     ui: slint::Weak<MainWindow>,
     tray: slint::Weak<AppTray>,
     state: Mutex<AppState>,
+    service: Arc<ApplicationService>,
     scheduler: RefreshScheduler,
 }
 
@@ -44,6 +48,7 @@ impl AppController {
                 ui: ui_weak,
                 tray: tray_weak,
                 state: Mutex::new(state),
+                service: service.clone(),
                 scheduler: RefreshScheduler::start(
                     executor,
                     events,
@@ -65,7 +70,7 @@ impl AppController {
             .state
             .lock()
             .ok()
-            .and_then(|state| state.selected_account.as_ref().map(|account| account.id));
+            .and_then(|state| state.selected_account_id);
 
         match account_id {
             Some(account_id) => self.inner.scheduler.refresh_now(account_id),
@@ -84,9 +89,9 @@ impl AppController {
             .lock()
             .map(|state| {
                 state
-                    .selected_account
-                    .as_ref()
-                    .is_some_and(|account| account.id == account_id)
+                    .accounts
+                    .iter()
+                    .any(|account| account.account.id == account_id)
             })
             .unwrap_or(false);
         if !is_known_account {
@@ -98,25 +103,23 @@ impl AppController {
     }
 
     pub fn show_add_account_entry(&self) {
-        self.set_status_message("Account editor will open here".to_string());
+        let Some(window) = self.inner.ui.upgrade() else {
+            return;
+        };
+        apply_draft_to_editor(&window, &AccountDraft::default(), false);
+        window.set_current_page(3);
+        show_window(&window);
     }
 
     pub fn show_account_details(&self, account_id: &str) {
-        let account_matches = account_id.parse::<uuid::Uuid>().ok().is_some_and(|id| {
-            self.inner
-                .state
-                .lock()
-                .map(|state| {
-                    state
-                        .selected_account
-                        .as_ref()
-                        .is_some_and(|account| account.id == id)
-                })
-                .unwrap_or(false)
-        });
-        if !account_matches {
+        let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
             self.set_status_message("Unable to open the selected account".to_string());
             return;
+        };
+
+        if let Ok(mut state) = self.inner.state.lock() {
+            state.selected_account_id = Some(account_id);
+            invoke_state_sync(&self.inner, state.clone());
         }
 
         if let Some(window) = self.inner.ui.upgrade() {
@@ -126,22 +129,93 @@ impl AppController {
     }
 
     pub fn show_edit_account_entry(&self, account_id: &str) {
-        let is_known_account = self
-            .inner
-            .state
-            .lock()
-            .map(|state| {
-                state
-                    .selected_account
-                    .as_ref()
-                    .is_some_and(|account| account.id.to_string() == account_id)
-            })
-            .unwrap_or(false);
-        if is_known_account {
-            self.set_status_message("Account editor will open here".to_string());
-        } else {
+        let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
             self.set_status_message("Unable to edit the selected account".to_string());
+            return;
+        };
+        match self.inner.service.account_draft(account_id) {
+            Ok(draft) => {
+                let Some(window) = self.inner.ui.upgrade() else {
+                    return;
+                };
+                apply_draft_to_editor(&window, &draft, true);
+                window.set_current_page(3);
+                show_window(&window);
+            }
+            Err(error) => {
+                self.set_status_message(format!("Unable to edit account: {error}"));
+            }
         }
+    }
+
+    pub fn test_editor_connection(&self) {
+        let Some(window) = self.inner.ui.upgrade() else {
+            return;
+        };
+        if window.get_editor_is_testing() || window.get_editor_is_saving() {
+            return;
+        }
+        let draft = editor_draft(&window);
+        if let Err(error) = draft.clone().validate() {
+            apply_editor_validation_error(&window, &error);
+            return;
+        }
+        clear_editor_feedback(&window);
+        window.set_editor_is_testing(true);
+        window.set_editor_test_status("Testing connection...".into());
+        self.inner.scheduler.test_account_connection(draft);
+    }
+
+    pub fn save_account_from_editor(&self) {
+        let Some(window) = self.inner.ui.upgrade() else {
+            return;
+        };
+        if window.get_editor_is_testing() || window.get_editor_is_saving() {
+            return;
+        }
+        let draft = editor_draft(&window);
+        if let Err(error) = draft.clone().validate() {
+            apply_editor_validation_error(&window, &error);
+            return;
+        }
+        clear_editor_feedback(&window);
+        window.set_editor_is_saving(true);
+        window.set_editor_test_status("Saving account...".into());
+        self.inner.scheduler.save_account(draft);
+    }
+
+    pub fn test_saved_account(&self, account_id: &str) {
+        let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
+            self.set_status_message("Unable to test the selected account".to_string());
+            return;
+        };
+        match self.inner.service.account_draft(account_id) {
+            Ok(draft) => {
+                self.set_status_message("Testing connection...".to_string());
+                self.inner.scheduler.test_account_connection(draft);
+            }
+            Err(error) => self.set_status_message(format!("Connection test failed: {error}")),
+        }
+    }
+
+    pub fn delete_account(&self, account_id: &str) {
+        let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
+            self.set_status_message("Unable to delete the selected account".to_string());
+            return;
+        };
+        self.set_status_message("Deleting account...".to_string());
+        self.inner.scheduler.delete_account(account_id);
+    }
+
+    pub fn set_account_enabled(&self, account_id: &str, enabled: bool) {
+        let Some(account_id) = parse_known_account_id(&self.inner, account_id) else {
+            self.set_status_message("Unable to update the selected account".to_string());
+            return;
+        };
+        self.set_status_message("Updating account...".to_string());
+        self.inner
+            .scheduler
+            .set_account_enabled(account_id, enabled);
     }
 
     pub fn shutdown(&self) {
@@ -292,17 +366,18 @@ impl AppController {
 fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedulerEvent) {
     match event {
         RefreshSchedulerEvent::RefreshStarted(account_id) => {
-            if selected_account_matches(inner, account_id) {
-                set_account_refreshing_inner(inner, true, "Refreshing...".to_string());
-            }
+            set_account_refreshing_inner(inner, account_id, true, "Refreshing...".to_string());
         }
         RefreshSchedulerEvent::RefreshFinished {
             account_id,
             query_state,
         } => {
-            if selected_account_matches(inner, account_id) {
-                replace_account_state_inner(inner, query_state, "Refresh finished".to_string());
-            }
+            replace_account_state_inner(
+                inner,
+                account_id,
+                query_state,
+                "Refresh finished".to_string(),
+            );
         }
         RefreshSchedulerEvent::SettingsReloaded => {
             set_status_message_inner(inner, "Refresh schedule updated".to_string());
@@ -313,11 +388,34 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
         RefreshSchedulerEvent::Resumed => {
             set_refresh_pause_state_inner(inner, false, "Automatic refresh resumed".to_string());
         }
-        RefreshSchedulerEvent::ConnectionTestFinished(Ok(())) => {
-            set_status_message_inner(inner, "Connection test succeeded".to_string());
+        RefreshSchedulerEvent::ConnectionTestFinished(Ok(result)) => {
+            finish_connection_test(inner, Ok(result));
         }
         RefreshSchedulerEvent::ConnectionTestFinished(Err(error)) => {
-            set_status_message_inner(inner, format!("Connection test failed: {error}"));
+            finish_connection_test(inner, Err(error));
+        }
+        RefreshSchedulerEvent::AccountSaveFinished(Ok(mut state)) => {
+            state.status_message = "Account saved".to_string();
+            replace_state_inner(inner, state);
+            invoke_editor_finished(inner, true);
+        }
+        RefreshSchedulerEvent::AccountSaveFinished(Err(error)) => {
+            invoke_editor_error(inner, format!("Account save failed: {error}"));
+        }
+        RefreshSchedulerEvent::AccountDeleteFinished(Ok(mut state)) => {
+            state.status_message = "Account deleted".to_string();
+            replace_state_inner(inner, state);
+            invoke_show_overview(inner);
+        }
+        RefreshSchedulerEvent::AccountDeleteFinished(Err(error)) => {
+            set_status_message_inner(inner, format!("Account deletion failed: {error}"));
+        }
+        RefreshSchedulerEvent::AccountEnabledFinished(Ok(mut state)) => {
+            state.status_message = "Account updated".to_string();
+            replace_state_inner(inner, state);
+        }
+        RefreshSchedulerEvent::AccountEnabledFinished(Err(error)) => {
+            set_status_message_inner(inner, format!("Account update failed: {error}"));
         }
         RefreshSchedulerEvent::SettingsSaveFinished(Ok(mut state)) => {
             state.status_message = "Settings saved".to_string();
@@ -344,38 +442,45 @@ fn handle_scheduler_event(inner: &Arc<AppControllerInner>, event: RefreshSchedul
     }
 }
 
-fn selected_account_matches(inner: &AppControllerInner, account_id: uuid::Uuid) -> bool {
-    inner
-        .state
-        .lock()
-        .ok()
-        .and_then(|state| state.selected_account.as_ref().map(|account| account.id))
-        == Some(account_id)
-}
-
 fn replace_account_state_inner(
     inner: &AppControllerInner,
+    account_id: uuid::Uuid,
     query_state: AccountQueryState,
     status_message: String,
 ) {
     let Ok(mut state) = inner.state.lock() else {
         return;
     };
-    state.account = query_state;
-    state.is_refreshing = false;
+    let Some(account) = state
+        .accounts
+        .iter_mut()
+        .find(|account| account.account.id == account_id)
+    else {
+        return;
+    };
+    account.query = query_state;
+    account.is_refreshing = false;
     state.status_message = status_message;
     invoke_state_sync(inner, state.clone());
 }
 
 fn set_account_refreshing_inner(
     inner: &AppControllerInner,
+    account_id: uuid::Uuid,
     is_refreshing: bool,
     status_message: String,
 ) {
     let Ok(mut state) = inner.state.lock() else {
         return;
     };
-    state.is_refreshing = is_refreshing;
+    let Some(account) = state
+        .accounts
+        .iter_mut()
+        .find(|account| account.account.id == account_id)
+    else {
+        return;
+    };
+    account.is_refreshing = is_refreshing;
     state.status_message = status_message;
     invoke_state_sync(inner, state.clone());
 }
@@ -435,39 +540,105 @@ fn invoke_status_sync(inner: &AppControllerInner, status_message: String) {
     }
 }
 
-fn apply_state_to_window(window: &MainWindow, state: &AppState) {
-    let card = state.selected_account.as_ref().map(|account| {
-        let view = account_card_view_model(
-            account,
-            &state.account,
-            state.general_settings.traffic_unit,
-            state.is_refreshing,
-        );
-        AccountCardData {
-            id: view.id.into(),
-            name: view.name.into(),
-            provider_name: view.provider_name.into(),
-            status_text: view.status_text.into(),
-            status_kind: account_status_index(view.status_kind),
-            remaining_text: view.remaining_text.into(),
-            total_text: view.total_text.into(),
-            used_text: view.used_text.into(),
-            usage_percent_text: view.usage_percent_text.into(),
-            remaining_percent_text: view.remaining_percent_text.into(),
-            usage_ratio: view.usage_ratio,
-            estimated_reset_text: view.estimated_reset_text.into(),
-            last_updated_text: view.last_updated_text.into(),
-            recent_error_text: view.recent_error_text.into(),
-            is_refreshing: view.is_refreshing,
-            has_snapshot: view.has_snapshot,
-            has_valid_usage: view.has_valid_usage,
-            is_over_quota: view.is_over_quota,
+fn finish_connection_test(
+    inner: &AppControllerInner,
+    result: Result<ConnectionTestResult, String>,
+) {
+    let unit = inner
+        .state
+        .lock()
+        .map(|state| state.general_settings.traffic_unit)
+        .unwrap_or(TrafficUnit::Decimal);
+    let ui = inner.ui.clone();
+    let status_message = match &result {
+        Ok(_) => "Connection test succeeded".to_string(),
+        Err(error) => format!("Connection test failed: {error}"),
+    };
+    if let Ok(mut state) = inner.state.lock() {
+        state.status_message = status_message.clone();
+    }
+    if let Err(error) = slint::invoke_from_event_loop(move || {
+        let Some(window) = ui.upgrade() else {
+            return;
+        };
+        window.set_status_message(status_message.clone().into());
+        if window.get_current_page() != 3 {
+            return;
         }
+        window.set_editor_is_testing(false);
+        match result {
+            Ok(result) => {
+                window.set_editor_test_status("Connection successful".into());
+                window.set_editor_test_total(format_bytes(result.total_bytes, unit).into());
+                window.set_editor_test_used(format_bytes(result.used_bytes, unit).into());
+                window.set_editor_test_remaining(format_bytes(result.remaining_bytes, unit).into());
+            }
+            Err(error) => {
+                window.set_editor_test_status(format!("Connection failed: {error}").into());
+            }
+        }
+    }) {
+        tracing::error!(?error, "failed to queue connection test result");
+    }
+}
+
+fn invoke_editor_finished(inner: &AppControllerInner, show_overview: bool) {
+    let ui = inner.ui.clone();
+    if let Err(error) = slint::invoke_from_event_loop(move || {
+        if let Some(window) = ui.upgrade() {
+            window.set_editor_is_saving(false);
+            window.set_editor_has_unsaved_changes(false);
+            if show_overview {
+                window.set_current_page(0);
+            }
+        }
+    }) {
+        tracing::error!(?error, "failed to queue account editor completion");
+    }
+}
+
+fn invoke_editor_error(inner: &AppControllerInner, message: String) {
+    let ui = inner.ui.clone();
+    if let Ok(mut state) = inner.state.lock() {
+        state.status_message = message.clone();
+    }
+    if let Err(error) = slint::invoke_from_event_loop(move || {
+        if let Some(window) = ui.upgrade() {
+            window.set_editor_is_saving(false);
+            window.set_editor_test_status(message.clone().into());
+            window.set_status_message(message.into());
+        }
+    }) {
+        tracing::error!(?error, "failed to queue account editor error");
+    }
+}
+
+fn invoke_show_overview(inner: &AppControllerInner) {
+    let ui = inner.ui.clone();
+    if let Err(error) = slint::invoke_from_event_loop(move || {
+        if let Some(window) = ui.upgrade() {
+            window.set_current_page(0);
+        }
+    }) {
+        tracing::error!(?error, "failed to queue overview navigation");
+    }
+}
+
+fn apply_state_to_window(window: &MainWindow, state: &AppState) {
+    let cards = state
+        .accounts
+        .iter()
+        .map(|account| account_card_data(account, state.general_settings.traffic_unit))
+        .collect::<Vec<_>>();
+    let detail = state.selected_account_id.and_then(|selected_id| {
+        cards
+            .iter()
+            .find(|card| card.id.as_str() == selected_id.to_string())
+            .cloned()
     });
-    let cards = card.clone().into_iter().collect::<Vec<_>>();
     window.set_overview_accounts(ModelRc::new(VecModel::from(cards)));
-    window.set_details_has_account(card.is_some());
-    window.set_details_account(card.unwrap_or_default());
+    window.set_details_has_account(detail.is_some());
+    window.set_details_account(detail.unwrap_or_default());
 
     window.set_settings_account_name(state.settings.account_name.clone().into());
     window.set_settings_query_url(state.settings.just_my_socks_query_url.clone().into());
@@ -520,6 +691,39 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
     window.set_status_message(state.status_message.clone().into());
 }
 
+fn account_card_data(
+    account: &crate::services::AccountState,
+    unit: TrafficUnit,
+) -> AccountCardData {
+    let view = account_card_view_model(
+        &account.account,
+        &account.query,
+        unit,
+        account.is_refreshing,
+    );
+    AccountCardData {
+        id: view.id.into(),
+        name: view.name.into(),
+        provider_name: view.provider_name.into(),
+        status_text: view.status_text.into(),
+        status_kind: account_status_index(view.status_kind),
+        remaining_text: view.remaining_text.into(),
+        total_text: view.total_text.into(),
+        used_text: view.used_text.into(),
+        usage_percent_text: view.usage_percent_text.into(),
+        remaining_percent_text: view.remaining_percent_text.into(),
+        usage_ratio: view.usage_ratio,
+        estimated_reset_text: view.estimated_reset_text.into(),
+        last_updated_text: view.last_updated_text.into(),
+        recent_error_text: view.recent_error_text.into(),
+        is_refreshing: view.is_refreshing,
+        has_snapshot: view.has_snapshot,
+        has_valid_usage: view.has_valid_usage,
+        is_over_quota: view.is_over_quota,
+        enabled: account.account.enabled,
+    }
+}
+
 fn account_status_index(status: AccountStatusKind) -> i32 {
     match status {
         AccountStatusKind::Normal => 0,
@@ -538,9 +742,12 @@ fn apply_status_to_window(window: &MainWindow, status_message: &str) {
 }
 
 fn apply_state_to_tray(tray: &AppTray, state: &AppState) {
+    let selected = state.selected_account();
     let view = tray_view_state(
-        state.selected_account.as_ref(),
-        &state.account,
+        selected.map(|account| &account.account),
+        selected
+            .map(|account| &account.query)
+            .unwrap_or(&AccountQueryState::NeverFetched),
         &state.general_settings,
         &state.notification_settings,
         state.auto_refresh_paused,
@@ -558,6 +765,76 @@ fn apply_state_to_tray(tray: &AppTray, state: &AppState) {
         TrayIconStatus::Critical => 2,
         TrayIconStatus::Error => 3,
     });
+}
+
+fn parse_known_account_id(inner: &AppControllerInner, value: &str) -> Option<uuid::Uuid> {
+    let account_id = value.parse::<uuid::Uuid>().ok()?;
+    inner.state.lock().ok().and_then(|state| {
+        state
+            .accounts
+            .iter()
+            .any(|account| account.account.id == account_id)
+            .then_some(account_id)
+    })
+}
+
+fn editor_draft(window: &MainWindow) -> AccountDraft {
+    AccountDraft {
+        account_id: if window.get_editor_account_id().is_empty() {
+            None
+        } else {
+            window.get_editor_account_id().parse().ok()
+        },
+        provider: crate::domain::ProviderKind::JustMySocks,
+        name: window.get_editor_account_name().to_string(),
+        query_url: window.get_editor_query_url().to_string(),
+        enabled: window.get_editor_enabled(),
+    }
+}
+
+fn apply_draft_to_editor(window: &MainWindow, draft: &AccountDraft, is_editing: bool) {
+    window.set_editor_mode(if is_editing { 1 } else { 0 });
+    window.set_editor_account_id(
+        draft
+            .account_id
+            .map(|value| value.to_string())
+            .unwrap_or_default()
+            .into(),
+    );
+    window.set_editor_provider_index(match draft.provider {
+        crate::domain::ProviderKind::JustMySocks => 0,
+    });
+    window.set_editor_account_name(draft.name.clone().into());
+    window.set_editor_query_url(draft.query_url.clone().into());
+    window.set_editor_query_url_revealed(false);
+    window.set_editor_enabled(draft.enabled);
+    window.set_editor_is_testing(false);
+    window.set_editor_is_saving(false);
+    window.set_editor_has_unsaved_changes(false);
+    clear_editor_feedback(window);
+}
+
+fn clear_editor_feedback(window: &MainWindow) {
+    window.set_editor_name_error("".into());
+    window.set_editor_query_url_error("".into());
+    window.set_editor_test_status("".into());
+    window.set_editor_test_total("".into());
+    window.set_editor_test_used("".into());
+    window.set_editor_test_remaining("".into());
+}
+
+fn apply_editor_validation_error(window: &MainWindow, error: &AccountValidationError) {
+    clear_editor_feedback(window);
+    match error {
+        AccountValidationError::NameRequired | AccountValidationError::NameTooLong => {
+            window.set_editor_name_error(error.to_string().into());
+        }
+        AccountValidationError::QueryUrlRequired
+        | AccountValidationError::QueryUrlInvalid
+        | AccountValidationError::QueryUrlScheme => {
+            window.set_editor_query_url_error(error.to_string().into());
+        }
+    }
 }
 
 fn show_window(window: &MainWindow) {
@@ -585,9 +862,10 @@ fn parse_u8(value: &str, fallback: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::ProviderKind;
 
     #[test]
-    fn status_update_preserves_unsaved_settings_draft() {
+    fn ui_state_helpers_preserve_drafts_and_map_editor_feedback() {
         let window = MainWindow::new().expect("create test window");
         let query_url = "https://example.test/traffic?token=unsaved-secret";
         window.set_settings_query_url(query_url.into());
@@ -604,5 +882,29 @@ mod tests {
             window.get_status_message().as_str(),
             "Connection test succeeded"
         );
+        let account_id = uuid::Uuid::new_v4();
+        let draft = AccountDraft {
+            account_id: Some(account_id),
+            provider: ProviderKind::JustMySocks,
+            name: "Edited account".to_string(),
+            query_url: "https://example.test/traffic?token=secret".to_string(),
+            enabled: false,
+        };
+
+        apply_draft_to_editor(&window, &draft, true);
+        let round_trip = editor_draft(&window);
+
+        assert_eq!(round_trip, draft);
+        assert_eq!(window.get_editor_mode(), 1);
+        assert!(!window.get_editor_query_url_revealed());
+        assert!(!window.get_editor_has_unsaved_changes());
+
+        apply_editor_validation_error(&window, &AccountValidationError::NameRequired);
+        assert!(!window.get_editor_name_error().is_empty());
+        assert!(window.get_editor_query_url_error().is_empty());
+
+        apply_editor_validation_error(&window, &AccountValidationError::QueryUrlScheme);
+        assert!(window.get_editor_name_error().is_empty());
+        assert!(!window.get_editor_query_url_error().is_empty());
     }
 }

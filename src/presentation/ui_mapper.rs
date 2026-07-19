@@ -18,7 +18,7 @@ pub fn account_card_view_model(
     let account_name = account.name.clone();
     let provider_name = provider_name(account.provider).to_string();
 
-    match query_state {
+    let mut view = match query_state {
         AccountQueryState::NeverFetched => empty_card(
             account,
             account_name,
@@ -64,7 +64,13 @@ pub fn account_card_view_model(
             AccountStatusKind::Failed,
             is_refreshing,
         ),
+    };
+    if !account.enabled {
+        view.status_text = "Disabled".to_string();
+        view.status_kind = AccountStatusKind::Unknown;
+        view.is_refreshing = false;
     }
+    view
 }
 
 pub fn format_bytes(bytes: u64, unit: TrafficUnit) -> String {

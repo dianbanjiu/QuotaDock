@@ -107,17 +107,22 @@ impl TrafficService {
                 snapshot: Some(snapshot.clone()),
                 consecutive_failures: 0,
                 last_alert_level,
+                failure_notification_sent: false,
             },
         );
         self.cache_store.save(&cache)
     }
 
-    pub fn record_failure(&self, account: &SubscriptionAccount) -> Result<(), CacheError> {
+    pub fn record_failure(
+        &self,
+        account: &SubscriptionAccount,
+    ) -> Result<AccountCacheEntry, CacheError> {
         let mut cache = self.cache_store.load_or_default()?;
         let mut entry = cache.accounts.remove(&account.id).unwrap_or_default();
         entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
-        cache.accounts.insert(account.id, entry);
-        self.cache_store.save(&cache)
+        cache.accounts.insert(account.id, entry.clone());
+        self.cache_store.save(&cache)?;
+        Ok(entry)
     }
 
     pub fn cached_snapshot_after_failure(
@@ -183,6 +188,7 @@ mod tests {
                 snapshot: Some(snapshot.clone()),
                 consecutive_failures: 3,
                 last_alert_level: TrafficAlertLevel::Low,
+                failure_notification_sent: true,
             },
         );
         CacheStore::new(cache_path.clone())
@@ -213,6 +219,7 @@ mod tests {
         let entry = loaded.accounts.get(&account_id).expect("cache entry");
         assert_eq!(entry.consecutive_failures, 0);
         assert_eq!(entry.last_alert_level, TrafficAlertLevel::Low);
+        assert!(!entry.failure_notification_sent);
     }
 
     fn account(id: Uuid) -> SubscriptionAccount {

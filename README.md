@@ -30,8 +30,12 @@ The current implementation provides:
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
 - Single-threaded Tokio refresh scheduler with command-driven manual refresh, automatic refresh, pause/resume, settings reload, and shutdown.
 - Refresh deduplication per account, with cached snapshots preserved after failed refreshes.
+- Alert handling for low, critical, and exhausted traffic states with persisted duplicate-notification suppression.
+- Consecutive refresh-failure notifications that reset after the next successful refresh.
+- Traffic reset detection based on a large used-traffic drop near the expected reset date, with old alert state cleared for the new cycle.
+- Windows toast notification integration with redacted failure logging.
 
-Alerts and Windows startup integration are intentionally left for later phases.
+Windows startup integration is intentionally left for a later phase.
 
 ## Build
 

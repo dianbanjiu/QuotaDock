@@ -1,5 +1,6 @@
 //! Application services and background workflows.
 
+pub mod alert_service;
 pub mod app_service;
 pub mod refresh_scheduler;
 pub mod state;

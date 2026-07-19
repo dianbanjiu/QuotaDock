@@ -16,9 +16,11 @@ use crate::infrastructure::credential_store::{
     CredentialError, CredentialStore, credential_key_for_account,
 };
 use crate::infrastructure::http_client::build_http_client;
+use crate::infrastructure::notification::build_alert_notifier;
 use crate::infrastructure::paths::{AppPaths, PathError};
 use crate::providers::just_my_socks::JustMySocksProvider;
 use crate::providers::registry::ProviderRegistry;
+use crate::services::alert_service::AlertService;
 use crate::services::refresh_scheduler::{RefreshExecutor, RefreshScheduleConfig};
 use crate::services::state::{AppState, SettingsViewState};
 use crate::services::traffic_service::{TrafficService, TrafficServiceError};
@@ -33,6 +35,7 @@ pub struct ApplicationService {
 struct ServiceInner {
     config: AppConfig,
     traffic: Arc<TrafficService>,
+    alerts: Arc<AlertService>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,12 +92,20 @@ impl ApplicationService {
             credentials.clone(),
             config.general.request_timeout_seconds,
         )?);
+        let alerts = Arc::new(AlertService::new(
+            CacheStore::new(cache_path.clone()),
+            build_alert_notifier(),
+        ));
 
         Ok(Self {
             config_store,
             cache_path,
             credentials,
-            inner: Mutex::new(ServiceInner { config, traffic }),
+            inner: Mutex::new(ServiceInner {
+                config,
+                traffic,
+                alerts,
+            }),
         })
     }
 
@@ -150,7 +161,7 @@ impl ApplicationService {
         &self,
         account_id: Uuid,
     ) -> Result<AccountQueryState, ServiceError> {
-        let (account, traffic) = {
+        let (account, traffic, alerts, notification_settings, previous_snapshot) = {
             let inner = self.lock_inner()?;
             let Some(account) = inner
                 .config
@@ -161,13 +172,29 @@ impl ApplicationService {
             else {
                 return Ok(AccountQueryState::NeverFetched);
             };
-            (account, inner.traffic.clone())
+            let previous_snapshot = inner.traffic.cached_snapshot(&account)?;
+            (
+                account,
+                inner.traffic.clone(),
+                inner.alerts.clone(),
+                inner.config.notifications.clone(),
+                previous_snapshot,
+            )
         };
 
         match traffic.refresh_account(&account).await {
-            Ok(snapshot) => Ok(AccountQueryState::Available(snapshot)),
+            Ok(snapshot) => {
+                alerts.handle_success(
+                    &account,
+                    &notification_settings,
+                    previous_snapshot.as_ref(),
+                    &snapshot,
+                )?;
+                Ok(AccountQueryState::Available(snapshot))
+            }
             Err(error) => {
-                let _ = traffic.record_failure(&account);
+                traffic.record_failure(&account)?;
+                alerts.handle_failure(&account, &notification_settings)?;
                 match traffic.cached_snapshot_after_failure(&account)? {
                     Some(snapshot) => Ok(AccountQueryState::Stale {
                         snapshot,

@@ -33,6 +33,7 @@ pub struct AccountCacheEntry {
     pub snapshot: Option<TrafficSnapshot>,
     pub consecutive_failures: u32,
     pub last_alert_level: TrafficAlertLevel,
+    pub failure_notification_sent: bool,
 }
 
 impl Default for AccountCacheEntry {
@@ -41,6 +42,7 @@ impl Default for AccountCacheEntry {
             snapshot: None,
             consecutive_failures: 0,
             last_alert_level: TrafficAlertLevel::Normal,
+            failure_notification_sent: false,
         }
     }
 }
@@ -162,6 +164,7 @@ mod tests {
                 snapshot: Some(snapshot(account_id)),
                 consecutive_failures: 2,
                 last_alert_level: TrafficAlertLevel::Low,
+                failure_notification_sent: true,
             },
         );
 
@@ -183,6 +186,7 @@ mod tests {
                 snapshot: Some(snapshot(account_id)),
                 consecutive_failures: 0,
                 last_alert_level: TrafficAlertLevel::Normal,
+                failure_notification_sent: false,
             },
         );
 

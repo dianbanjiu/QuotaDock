@@ -8,6 +8,7 @@ use crate::infrastructure::credential_store::MemoryCredentialStore;
 #[cfg(windows)]
 use crate::infrastructure::credential_store::WindowsCredentialStore;
 use crate::infrastructure::logger;
+use crate::infrastructure::paths::AppPaths;
 use crate::infrastructure::windows::single_instance::{InstanceState, SingleInstance};
 use crate::presentation::AppController;
 use crate::services::ApplicationService;
@@ -17,6 +18,10 @@ slint::include_modules!();
 const APP_MUTEX_NAME: &str = "Local\\QuotaDock.SingleInstance";
 
 pub fn run() -> Result<(), AppError> {
+    if std::env::args().any(|argument| argument == "--purge-user-data") {
+        return purge_user_data();
+    }
+
     logger::init();
     let background_start = std::env::args().any(|argument| argument == "--background");
 
@@ -61,6 +66,16 @@ pub fn run() -> Result<(), AppError> {
 
     controller.shutdown();
     info!("application event loop exited");
+    Ok(())
+}
+
+fn purge_user_data() -> Result<(), AppError> {
+    #[cfg(windows)]
+    let credentials = Arc::new(WindowsCredentialStore::new());
+    #[cfg(not(windows))]
+    let credentials = Arc::new(MemoryCredentialStore::default());
+
+    ApplicationService::purge_user_data(AppPaths::from_env()?, credentials)?;
     Ok(())
 }
 

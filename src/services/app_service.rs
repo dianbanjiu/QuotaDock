@@ -106,7 +106,11 @@ impl ApplicationService {
     ) -> Result<Self, ServiceError> {
         let config_store = ConfigStore::new(paths.config_file());
         let mut config = config_store.load_or_default()?;
-        config.general.start_with_windows = startup.reconcile(config.general.start_with_windows)?;
+        let reconciled_startup = startup.reconcile(config.general.start_with_windows)?;
+        if config.general.start_with_windows != reconciled_startup {
+            config.general.start_with_windows = reconciled_startup;
+            config_store.save(&config)?;
+        }
         let cache_path = paths.cache_file();
         let traffic = Arc::new(build_traffic_service(
             cache_path.clone(),
@@ -179,6 +183,27 @@ impl ApplicationService {
         self.config_store.save(&config)?;
         inner.config = config;
         self.state_from_config(&inner.config, &inner.traffic)
+    }
+
+    pub fn purge_user_data(
+        paths: AppPaths,
+        credentials: Arc<dyn CredentialStore + Send + Sync>,
+    ) -> Result<(), ServiceError> {
+        let config_store = ConfigStore::new(paths.config_file());
+        match config_store.load() {
+            Ok(config) => {
+                for account in config.accounts {
+                    credentials.delete(&account.credential_key)?;
+                }
+            }
+            Err(ConfigError::Io { source, .. })
+                if source.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+
+        remove_dir_if_exists(paths.config_dir())?;
+        remove_dir_if_exists(paths.cache_dir())?;
+        Ok(())
     }
 
     pub async fn refresh_primary_account(&self) -> Result<AccountQueryState, ServiceError> {
@@ -408,6 +433,18 @@ fn sanitized_account_name(account_name: String) -> String {
     }
 }
 
+fn remove_dir_if_exists(path: &std::path::Path) -> Result<(), ServiceError> {
+    match std::fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(ConfigError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
+        .into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use tempfile::TempDir;
@@ -473,5 +510,75 @@ mod tests {
 
         assert!(enabled.general_settings.start_with_windows);
         assert!(!disabled.general_settings.start_with_windows);
+    }
+
+    #[test]
+    fn startup_reconcile_persists_external_startup_state() {
+        let roaming = TempDir::new().expect("roaming dir");
+        let local = TempDir::new().expect("local dir");
+        let paths = AppPaths::from_roots(roaming.path(), local.path());
+        let credentials = Arc::new(MemoryCredentialStore::default());
+        let startup = Arc::new(MemoryStartupIntegration::default());
+        startup.set_enabled(true).expect("external startup state");
+
+        let service = ApplicationService::new_with_startup(
+            paths.clone(),
+            credentials.clone(),
+            startup.clone(),
+        )
+        .expect("service");
+        let state = service.app_state().expect("state");
+        let restarted =
+            ApplicationService::new_with_startup(paths, credentials, startup).expect("restart");
+
+        assert!(state.general_settings.start_with_windows);
+        assert!(
+            restarted
+                .app_state()
+                .expect("restarted state")
+                .general_settings
+                .start_with_windows
+        );
+    }
+
+    #[test]
+    fn purge_user_data_removes_config_cache_and_credentials() {
+        let roaming = TempDir::new().expect("roaming dir");
+        let local = TempDir::new().expect("local dir");
+        let paths = AppPaths::from_roots(roaming.path(), local.path());
+        let credentials = Arc::new(MemoryCredentialStore::default());
+        let service = ApplicationService::new(paths.clone(), credentials.clone()).expect("service");
+
+        service
+            .save_settings(SettingsUpdate {
+                account_name: "Main JMS".to_string(),
+                just_my_socks_query_url: "https://example.test/path?token=secret".to_string(),
+                auto_refresh_enabled: false,
+                refresh_interval_minutes: 30,
+                request_timeout_seconds: 9,
+                traffic_unit: TrafficUnit::Binary,
+                start_with_windows: false,
+                start_minimized: false,
+                close_to_tray: true,
+                theme_index: 2,
+                notifications_enabled: false,
+                low_remaining_percent: 15,
+                notify_after_consecutive_failures: 4,
+            })
+            .expect("save settings");
+        let credential_key = service
+            .app_state()
+            .expect("state")
+            .selected_account
+            .expect("account")
+            .credential_key;
+
+        assert!(credentials.contains(&credential_key));
+
+        ApplicationService::purge_user_data(paths.clone(), credentials.clone()).expect("purge");
+
+        assert!(!paths.config_dir().exists());
+        assert!(!paths.cache_dir().exists());
+        assert!(!credentials.contains(&credential_key));
     }
 }

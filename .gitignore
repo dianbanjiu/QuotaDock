@@ -13,3 +13,5 @@
 *.bak
 /logs/
 /data/
+/dist/
+/installer/Output/

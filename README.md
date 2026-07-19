@@ -48,3 +48,78 @@ cargo build --release
 ```
 
 On Windows MSVC targets, Visual C++ Build Tools must provide `link.exe`. On GNU targets, MinGW Windows import libraries must be available to the linker.
+
+## Packaging
+
+Release builds embed the Windows application icon and version metadata from `resources/windows/app.rc`.
+
+Build the installer after a release build:
+
+```powershell
+cargo build --release
+iscc.exe installer\setup.iss
+```
+
+The installer is written to `target/installer/QuotaDockSetup-0.1.0.exe`. It installs for the current user under `%LOCALAPPDATA%\Programs\QuotaDock`, creates a Start Menu shortcut, and offers an optional current-user startup task using `--background`.
+
+Uninstall removes program files and the startup registry value. User configuration, cache, logs, and Windows Credential Manager entries are retained by default; the uninstaller asks before deleting `%APPDATA%\QuotaTray`, `%LOCALAPPDATA%\QuotaTray`, and stored account credentials.
+
+## Usage
+
+1. Launch QuotaDock from the Start Menu or `target\release\quota-dock.exe`.
+2. Open Settings from the tray menu.
+3. Enter an account name and the Just My Socks traffic query URL.
+4. Use Test to validate the URL, then Save.
+5. Use Refresh Now from the window or tray menu for a manual refresh.
+
+The window close button hides to tray. Use Exit from the tray menu to stop the scheduler and release the single-instance guard.
+
+## Privacy
+
+QuotaDock stores the Just My Socks query URL in Windows Credential Manager. `config.json` stores only the credential key, account metadata, and non-sensitive preferences. Cache files store traffic snapshots and alert counters, not the query URL.
+
+Logs must not contain full query URLs, tokens, cookies, or raw provider responses. Provider logs are limited to host-level request context and sanitized errors.
+
+## Troubleshooting
+
+- If the app does not start, run `target\release\quota-dock.exe` from PowerShell and check `%LOCALAPPDATA%\QuotaTray\logs`.
+- If traffic is stale, use Refresh Now and verify the query URL with Test in Settings.
+- If startup does not work, toggle Start with Windows off and on; QuotaDock rewrites `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\QuotaDock` with the current executable path.
+- If a moved installation still starts the old path, launch the new executable once and enable Start with Windows again.
+- If a second launch does not show the existing window, exit QuotaDock from the tray and start it again.
+
+## Architecture
+
+The dependency direction is:
+
+```text
+Slint UI -> Presentation -> Services -> Domain -> Providers / Infrastructure
+```
+
+UI callbacks only issue presentation commands. HTTP, config, cache, credentials, notifications, registry access, and single-instance IPC stay out of Slint files. Provider implementations convert provider-specific responses into `TrafficSnapshot` before data reaches services or UI mapping.
+
+## Provider Extension
+
+To add another provider:
+
+1. Add a `ProviderKind` variant and credential shape in `src/domain/provider.rs`.
+2. Implement `SubscriptionProvider` in `src/providers/`.
+3. Register the provider in `src/providers/registry.rs` or the service construction path.
+4. Add provider-specific tests for HTTP status handling, response validation, sensitive logging, and traffic math.
+5. Extend settings UI only through presentation/service state, not by making the UI call provider or infrastructure code directly.
+
+## Release Measurements
+
+Measured on Windows on 2026-07-19 using `target\release\quota-dock.exe` with temporary `APPDATA` and `LOCALAPPDATA`, no configured account:
+
+- Executable size: 11,369,984 bytes.
+- Installer size: 6,949,057 bytes.
+- Idle CPU over a 15 second sample: 0.000% of one core.
+- Working set: 81.78 MB.
+- Private memory: 80.19 MB.
+- Threads: 15.
+- Handles: 304.
+- TCP connections at 5 seconds and 20 seconds: 0.
+- Runtime files written during startup sample: `config.json` only.
+
+The memory result is above the initial 30 MB engineering target. The current measurement points to the GUI/runtime baseline rather than refresh scheduling or network activity; no high-frequency polling or idle network request was observed. Window-open latency, manual refresh resource deltas, and long-running tray stability require interactive validation with a real account.

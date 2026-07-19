@@ -1,0 +1,27 @@
+import { Theme } from "../theme/tokens.slint";
+
+export component TrafficHistoryPlaceholder inherits Rectangle {
+    height: 118px;
+    background: Theme.surface;
+    border-color: Theme.border;
+    border-width: 1px;
+    border-radius: 8px;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 8px;
+
+        Text {
+            text: "Traffic History";
+            font-size: 16px;
+            font-weight: 700;
+            color: Theme.text-primary;
+        }
+
+        Text {
+            text: "Historical traffic data is not available yet.";
+            font-size: 13px;
+            color: Theme.text-secondary;
+        }
+    }
+}

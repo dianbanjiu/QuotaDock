@@ -3,6 +3,7 @@ import { AccountCardData } from "components/account-card.slint";
 import { PageHeader } from "components/page-header.slint";
 import { SideNavigation } from "components/side-navigation.slint";
 import { OverviewPage } from "pages/overview-page.slint";
+import { AccountDetailsPage } from "pages/account-details-page.slint";
 import { Theme } from "theme/tokens.slint";
 
 export component MainWindow inherits Window {
@@ -15,6 +16,8 @@ export component MainWindow inherits Window {
 
     in-out property <int> current-page: 0;
     in-out property <[AccountCardData]> overview-accounts;
+    in-out property <AccountCardData> details-account;
+    in-out property <bool> details-has-account: false;
 
     in-out property <string> settings-account-name: "Just My Socks";
     in-out property <string> settings-query-url: "";
@@ -35,6 +38,9 @@ export component MainWindow inherits Window {
 
     callback add-account-requested();
     callback refresh-account-requested(string);
+    callback view-account-details-requested(string);
+    callback navigate-overview-requested();
+    callback edit-account-requested(string);
     callback save-settings-requested();
     callback test-connection-requested();
     callback toggle-query-url-requested();
@@ -62,6 +68,20 @@ export component MainWindow inherits Window {
                 status-message: root.status-message;
                 add-account-requested => { root.add-account-requested(); }
                 refresh-account-requested(id) => { root.refresh-account-requested(id); }
+                open-account-requested(id) => { root.view-account-details-requested(id); }
+            }
+
+            AccountDetailsPage {
+                visible: root.current-page == 2 && root.details-has-account;
+                x: 24px;
+                y: 22px;
+                width: parent.width - 48px;
+                height: parent.height - 44px;
+                account: root.details-account;
+                status-message: root.status-message;
+                back-requested => { root.navigate-overview-requested(); }
+                refresh-requested(id) => { root.refresh-account-requested(id); }
+                edit-requested(id) => { root.edit-account-requested(id); }
             }
 
             settings-page := Rectangle {

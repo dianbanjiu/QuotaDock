@@ -210,6 +210,7 @@ fn snapshot_state(
             .map(format_local_datetime)
             .unwrap_or_else(|| "Unknown".to_string()),
         last_updated_text: format_utc_datetime(snapshot.fetched_at),
+        recent_error_text: stale_error.cloned().unwrap_or_else(|| "-".to_string()),
         is_refreshing,
         has_snapshot: true,
         has_valid_usage,
@@ -239,6 +240,11 @@ fn empty_card(
         usage_ratio: 0.0,
         estimated_reset_text: "-".to_string(),
         last_updated_text: "-".to_string(),
+        recent_error_text: if status_kind == AccountStatusKind::Failed {
+            status_text.to_string()
+        } else {
+            "-".to_string()
+        },
         is_refreshing,
         has_snapshot: false,
         has_valid_usage: false,
@@ -378,6 +384,7 @@ mod tests {
         );
 
         assert_eq!(view.status_text, "Failed: request timeout");
+        assert_eq!(view.recent_error_text, "Failed: request timeout");
         assert_eq!(view.remaining_text, "-");
         assert_eq!(view.status_kind, AccountStatusKind::Failed);
         assert!(!view.has_snapshot);
@@ -397,6 +404,7 @@ mod tests {
         );
 
         assert!(view.status_text.contains("Stale"));
+        assert_eq!(view.recent_error_text, "network failed");
         assert_eq!(view.status_kind, AccountStatusKind::Stale);
         assert_eq!(view.remaining_text, "76.00 GB");
         assert_ne!(view.last_updated_text, "-");

@@ -28,6 +28,7 @@ The current implementation provides:
 - Centralized traffic byte and ratio formatting for decimal GB and binary GiB display.
 - Compact left navigation and a componentized Overview page with an empty state, top-level Add Account entry, account cards, per-account refresh state, and status badges.
 - Left-aligned traffic progress with bounded ratios, explicit used/remaining text, and distinct unknown and over-quota states.
+- Account details page with explicit traffic totals and percentages, reset and last-success metadata, recent-error display, refresh/edit actions, and a lightweight history placeholder.
 - Settings screen for account metadata, Just My Socks query URL entry, connection testing, refresh/display/startup/window/notification preferences, and URL show/hide behavior.
 - Manual refresh and connection-test commands that synchronize background results to Slint with `invoke_from_event_loop`.
 - Single-threaded Tokio refresh scheduler with command-driven manual refresh, automatic refresh, pause/resume, settings reload, and shutdown.

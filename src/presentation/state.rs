@@ -26,6 +26,7 @@ pub struct AccountCardViewModel {
     pub usage_ratio: f32,
     pub estimated_reset_text: String,
     pub last_updated_text: String,
+    pub recent_error_text: String,
     pub is_refreshing: bool,
     pub has_snapshot: bool,
     pub has_valid_usage: bool,

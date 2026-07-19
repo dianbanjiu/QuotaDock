@@ -119,6 +119,21 @@ fn configure_window(window: &MainWindow, controller: &AppController) {
     });
 
     let controller_clone = controller.clone();
+    window.on_view_account_details_requested(move |account_id| {
+        controller_clone.show_account_details(&account_id);
+    });
+
+    let controller_clone = controller.clone();
+    window.on_navigate_overview_requested(move || {
+        controller_clone.show_overview();
+    });
+
+    let controller_clone = controller.clone();
+    window.on_edit_account_requested(move |account_id| {
+        controller_clone.show_edit_account_entry(&account_id);
+    });
+
+    let controller_clone = controller.clone();
     window.on_save_settings_requested(move || {
         controller_clone.save_settings_from_ui();
     });

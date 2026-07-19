@@ -101,6 +101,49 @@ impl AppController {
         self.set_status_message("Account editor will open here".to_string());
     }
 
+    pub fn show_account_details(&self, account_id: &str) {
+        let account_matches = account_id.parse::<uuid::Uuid>().ok().is_some_and(|id| {
+            self.inner
+                .state
+                .lock()
+                .map(|state| {
+                    state
+                        .selected_account
+                        .as_ref()
+                        .is_some_and(|account| account.id == id)
+                })
+                .unwrap_or(false)
+        });
+        if !account_matches {
+            self.set_status_message("Unable to open the selected account".to_string());
+            return;
+        }
+
+        if let Some(window) = self.inner.ui.upgrade() {
+            window.set_current_page(2);
+            show_window(&window);
+        }
+    }
+
+    pub fn show_edit_account_entry(&self, account_id: &str) {
+        let is_known_account = self
+            .inner
+            .state
+            .lock()
+            .map(|state| {
+                state
+                    .selected_account
+                    .as_ref()
+                    .is_some_and(|account| account.id.to_string() == account_id)
+            })
+            .unwrap_or(false);
+        if is_known_account {
+            self.set_status_message("Account editor will open here".to_string());
+        } else {
+            self.set_status_message("Unable to edit the selected account".to_string());
+        }
+    }
+
     pub fn shutdown(&self) {
         self.inner.scheduler.shutdown();
     }
@@ -393,37 +436,38 @@ fn invoke_status_sync(inner: &AppControllerInner, status_message: String) {
 }
 
 fn apply_state_to_window(window: &MainWindow, state: &AppState) {
-    let cards = state
-        .selected_account
-        .as_ref()
-        .map(|account| {
-            let view = account_card_view_model(
-                account,
-                &state.account,
-                state.general_settings.traffic_unit,
-                state.is_refreshing,
-            );
-            vec![AccountCardData {
-                id: view.id.into(),
-                name: view.name.into(),
-                provider_name: view.provider_name.into(),
-                status_text: view.status_text.into(),
-                status_kind: account_status_index(view.status_kind),
-                remaining_text: view.remaining_text.into(),
-                total_text: view.total_text.into(),
-                used_text: view.used_text.into(),
-                usage_percent_text: view.usage_percent_text.into(),
-                usage_ratio: view.usage_ratio,
-                estimated_reset_text: view.estimated_reset_text.into(),
-                last_updated_text: view.last_updated_text.into(),
-                is_refreshing: view.is_refreshing,
-                has_snapshot: view.has_snapshot,
-                has_valid_usage: view.has_valid_usage,
-                is_over_quota: view.is_over_quota,
-            }]
-        })
-        .unwrap_or_default();
+    let card = state.selected_account.as_ref().map(|account| {
+        let view = account_card_view_model(
+            account,
+            &state.account,
+            state.general_settings.traffic_unit,
+            state.is_refreshing,
+        );
+        AccountCardData {
+            id: view.id.into(),
+            name: view.name.into(),
+            provider_name: view.provider_name.into(),
+            status_text: view.status_text.into(),
+            status_kind: account_status_index(view.status_kind),
+            remaining_text: view.remaining_text.into(),
+            total_text: view.total_text.into(),
+            used_text: view.used_text.into(),
+            usage_percent_text: view.usage_percent_text.into(),
+            remaining_percent_text: view.remaining_percent_text.into(),
+            usage_ratio: view.usage_ratio,
+            estimated_reset_text: view.estimated_reset_text.into(),
+            last_updated_text: view.last_updated_text.into(),
+            recent_error_text: view.recent_error_text.into(),
+            is_refreshing: view.is_refreshing,
+            has_snapshot: view.has_snapshot,
+            has_valid_usage: view.has_valid_usage,
+            is_over_quota: view.is_over_quota,
+        }
+    });
+    let cards = card.clone().into_iter().collect::<Vec<_>>();
     window.set_overview_accounts(ModelRc::new(VecModel::from(cards)));
+    window.set_details_has_account(card.is_some());
+    window.set_details_account(card.unwrap_or_default());
 
     window.set_settings_account_name(state.settings.account_name.clone().into());
     window.set_settings_query_url(state.settings.just_my_socks_query_url.clone().into());

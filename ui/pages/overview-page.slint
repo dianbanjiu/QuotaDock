@@ -8,6 +8,7 @@ export component OverviewPage inherits Rectangle {
     in property <string> status-message;
     callback add-account-requested();
     callback refresh-account-requested(string);
+    callback open-account-requested(string);
 
     background: #00000000;
 
@@ -42,6 +43,7 @@ export component OverviewPage inherits Rectangle {
                 for account[index] in root.accounts: AccountCard {
                     data: account;
                     refresh-requested(id) => { root.refresh-account-requested(id); }
+                    open-details-requested(id) => { root.open-account-requested(id); }
                 }
             }
         }

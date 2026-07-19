@@ -112,8 +112,8 @@ To add another provider:
 
 Measured on Windows on 2026-07-19 using `target\release\quota-dock.exe` with temporary `APPDATA` and `LOCALAPPDATA`, no configured account:
 
-- Executable size: 11,393,024 bytes.
-- Installer size: 6,956,137 bytes.
+- Executable size: 11,392,512 bytes.
+- Installer size: 6,955,607 bytes.
 - Idle CPU over a 5 second sample after a 5 second warm-up: 0.000% of one core.
 - Working set: 114.17 MB.
 - Private memory: 119.08 MB.

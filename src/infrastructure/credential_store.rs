@@ -155,6 +155,7 @@ mod windows_credential_store {
     use std::slice;
 
     use secrecy::{ExposeSecret, SecretString};
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
     use windows::Win32::Security::Credentials::{
         CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree,
         CredReadW, CredWriteW,
@@ -200,11 +201,10 @@ mod windows_credential_store {
             )
         }
         .map_err(|error| {
-            let message = error.to_string();
-            if message.contains("1168") || message.contains("not found") {
+            if is_not_found(&error) {
                 CredentialError::NotFound
             } else {
-                CredentialError::Store(message)
+                CredentialError::Store(error.to_string())
             }
         })?;
 
@@ -228,14 +228,17 @@ mod windows_credential_store {
         match unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) } {
             Ok(()) => Ok(()),
             Err(error) => {
-                let message = error.to_string();
-                if message.contains("1168") || message.contains("not found") {
+                if is_not_found(&error) {
                     Ok(())
                 } else {
-                    Err(CredentialError::Store(message))
+                    Err(CredentialError::Store(error.to_string()))
                 }
             }
         }
+    }
+
+    fn is_not_found(error: &windows::core::Error) -> bool {
+        error.code() == ERROR_NOT_FOUND.to_hresult()
     }
 
     fn wide_null(value: &str) -> Result<Vec<u16>, CredentialError> {
@@ -294,6 +297,34 @@ mod tests {
         let result = store.save_query_url("", &SecretString::from("https://example.test"));
 
         assert!(matches!(result, Err(CredentialError::InvalidKey)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_store_reports_missing_credential() {
+        let store = WindowsCredentialStore::new();
+        let key = credential_key_for_account(Uuid::new_v4());
+
+        let result = store.load_query_url(&key);
+
+        assert!(matches!(result, Err(CredentialError::NotFound)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_store_round_trips_query_url() {
+        let store = WindowsCredentialStore::new();
+        let key = credential_key_for_account(Uuid::new_v4());
+        let url = SecretString::from("https://example.test/path?token=windows-test");
+
+        let result = (|| {
+            store.save_query_url(&key, &url)?;
+            store.load_query_url(&key)
+        })();
+        store.delete(&key).expect("delete test credential");
+        let loaded = result.expect("round trip Windows credential");
+
+        assert_eq!(loaded.expose_secret(), url.expose_secret());
     }
 
     fn account(credential_key: &str) -> SubscriptionAccount {

@@ -310,8 +310,9 @@ fn set_status_message_inner(inner: &AppControllerInner, status_message: String) 
     let Ok(mut state) = inner.state.lock() else {
         return;
     };
-    state.status_message = status_message;
-    invoke_state_sync(inner, state.clone());
+    state.status_message = status_message.clone();
+    drop(state);
+    invoke_status_sync(inner, status_message);
 }
 
 fn set_refresh_pause_state_inner(inner: &AppControllerInner, paused: bool, status_message: String) {
@@ -337,6 +338,19 @@ fn invoke_state_sync(inner: &AppControllerInner, state: AppState) {
 
     if let Err(error) = result {
         tracing::error!(?error, "failed to queue UI state synchronization");
+    }
+}
+
+fn invoke_status_sync(inner: &AppControllerInner, status_message: String) {
+    let ui = inner.ui.clone();
+    let result = slint::invoke_from_event_loop(move || {
+        if let Some(window) = ui.upgrade() {
+            apply_status_to_window(&window, &status_message);
+        }
+    });
+
+    if let Err(error) = result {
+        tracing::error!(?error, "failed to queue UI status synchronization");
     }
 }
 
@@ -409,6 +423,10 @@ fn apply_state_to_window(window: &MainWindow, state: &AppState) {
     window.set_status_message(state.status_message.clone().into());
 }
 
+fn apply_status_to_window(window: &MainWindow, status_message: &str) {
+    window.set_status_message(status_message.into());
+}
+
 fn apply_state_to_tray(tray: &AppTray, state: &AppState) {
     let view = tray_view_state(
         state.selected_account.as_ref(),
@@ -452,4 +470,29 @@ fn parse_u32(value: &str, fallback: u32) -> u32 {
 
 fn parse_u8(value: &str, fallback: u8) -> u8 {
     value.trim().parse().unwrap_or(fallback)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_update_preserves_unsaved_settings_draft() {
+        let window = MainWindow::new().expect("create test window");
+        let query_url = "https://example.test/traffic?token=unsaved-secret";
+        window.set_settings_query_url(query_url.into());
+        window.set_settings_account_name("Unsaved account".into());
+
+        apply_status_to_window(&window, "Connection test succeeded");
+
+        assert_eq!(window.get_settings_query_url().as_str(), query_url);
+        assert_eq!(
+            window.get_settings_account_name().as_str(),
+            "Unsaved account"
+        );
+        assert_eq!(
+            window.get_status_message().as_str(),
+            "Connection test succeeded"
+        );
+    }
 }

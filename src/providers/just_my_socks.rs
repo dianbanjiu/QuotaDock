@@ -162,10 +162,14 @@ fn classify_reqwest_error(error: reqwest::Error) -> ProviderError {
 
 #[cfg(test)]
 mod tests {
+    use std::io;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use reqwest::redirect::Policy;
     use secrecy::SecretString;
+    use tracing::{Dispatch, Level};
+    use tracing_subscriber::fmt::MakeWriter;
     use uuid::Uuid;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -365,6 +369,35 @@ mod tests {
         assert!(!displayed.contains(&full_url));
     }
 
+    #[tokio::test]
+    async fn logs_do_not_include_sensitive_url_or_query_parameters() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/traffic"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        let full_url = format!("{}/traffic?token=top-secret", server.uri());
+        let credential = ProviderCredential::JustMySocks {
+            query_url: SecretString::from(full_url.as_str()),
+        };
+        let logs = SharedLogs::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(Level::DEBUG)
+            .with_ansi(false)
+            .with_writer(logs.clone())
+            .finish();
+        let dispatch = Dispatch::new(subscriber);
+        let _guard = tracing::dispatcher::set_default(&dispatch);
+        let _ = provider().fetch_traffic(&account(), &credential).await;
+
+        let rendered = logs.render();
+        assert!(rendered.contains("127.0.0.1"));
+        assert!(!rendered.contains("top-secret"));
+        assert!(!rendered.contains("/traffic"));
+        assert!(!rendered.contains(&full_url));
+    }
+
     async fn fetch_with_body(body: &str) -> Result<TrafficSnapshot, ProviderError> {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
@@ -447,5 +480,48 @@ mod tests {
             (actual - expected).abs() < f64::EPSILON,
             "expected {expected}, got {actual}"
         );
+    }
+
+    #[derive(Clone, Default)]
+    struct SharedLogs {
+        bytes: Arc<Mutex<Vec<u8>>>,
+    }
+
+    impl SharedLogs {
+        fn render(&self) -> String {
+            match self.bytes.lock() {
+                Ok(bytes) => String::from_utf8_lossy(&bytes).to_string(),
+                Err(_) => String::new(),
+            }
+        }
+    }
+
+    impl<'writer> MakeWriter<'writer> for SharedLogs {
+        type Writer = SharedLogWriter;
+
+        fn make_writer(&'writer self) -> Self::Writer {
+            SharedLogWriter {
+                bytes: self.bytes.clone(),
+            }
+        }
+    }
+
+    struct SharedLogWriter {
+        bytes: Arc<Mutex<Vec<u8>>>,
+    }
+
+    impl io::Write for SharedLogWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let mut bytes = self
+                .bytes
+                .lock()
+                .map_err(|_| io::Error::other("log buffer lock poisoned"))?;
+            bytes.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
 }

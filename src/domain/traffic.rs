@@ -10,7 +10,7 @@ pub enum SnapshotSource {
     Cache,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TrafficSnapshot {
     pub account_id: Uuid,
     pub provider: ProviderKind,

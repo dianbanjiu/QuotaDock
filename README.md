@@ -17,8 +17,14 @@ The current implementation provides:
 - Provider registry and `SubscriptionProvider` abstraction.
 - Just My Socks traffic fetching with URL validation, response size limits, safe traffic math, and host-only logging.
 - Estimated reset date calculation using the local timezone.
+- JSON configuration storage under `%APPDATA%/QuotaTray/config.json`.
+- JSON cache storage under `%LOCALAPPDATA%/QuotaTray/cache.json`.
+- File logging support under `%LOCALAPPDATA%/QuotaTray/logs/`.
+- Atomic config/cache writes with temporary files and `.bak` backups.
+- Configuration defaults, versioning, and migration framework.
+- Windows Credential Manager backed query URL storage behind a `CredentialStore` abstraction.
 
-Configuration, refresh scheduling, caching, and alerts are intentionally left for later phases.
+Refresh scheduling and alerts are intentionally left for later phases.
 
 ## Build
 

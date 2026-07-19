@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::domain::ProviderKind;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SubscriptionAccount {
     pub id: Uuid,
     pub name: String,

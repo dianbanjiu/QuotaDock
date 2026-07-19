@@ -5,8 +5,8 @@ export component TrafficProgress inherits Rectangle {
     in property <int> status-kind;
     in property <bool> has-valid-usage;
 
-    height: 12px;
-    border-radius: 6px;
+    height: Theme.progress-height;
+    border-radius: Theme.progress-height / 2;
     background: Theme.surface-muted;
     clip: true;
 
@@ -16,7 +16,7 @@ export component TrafficProgress inherits Rectangle {
         y: 0px;
         width: parent.width * (root.usage-ratio < 0 ? 0 : root.usage-ratio > 1 ? 1 : root.usage-ratio);
         height: parent.height;
-        border-radius: 6px;
+        border-radius: Theme.progress-height / 2;
         background: root.status-kind == 0 ? Theme.normal-accent
             : root.status-kind == 1 ? Theme.warning-accent
             : root.status-kind == 2 || root.status-kind == 3 ? Theme.critical-accent

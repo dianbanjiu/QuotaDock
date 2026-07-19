@@ -1195,6 +1195,8 @@ mod tests {
         let app_window = include_str!("../../ui/app-window.slint");
         let navigation = include_str!("../../ui/components/navigation-tabs.slint");
         let toolbar = include_str!("../../ui/components/top-toolbar.slint");
+        let account_item = include_str!("../../ui/components/account-list-item.slint");
+        let progress = include_str!("../../ui/components/traffic-progress.slint");
         let overview = include_str!("../../ui/pages/overview-page.slint");
         let details = include_str!("../../ui/pages/account-details-page.slint");
         let editor = include_str!("../../ui/pages/account-editor-page.slint");
@@ -1211,6 +1213,11 @@ mod tests {
         assert!(navigation.contains("accessible-role: button"));
         assert!(toolbar.contains("refresh-all-requested"));
         assert!(toolbar.contains("add-account-requested"));
+        assert!(account_item.contains("height: Theme.account-card-height"));
+        assert!(account_item.contains("ProviderIcon"));
+        assert!(account_item.contains("IconButton"));
+        assert!(progress.contains("x: 0px"));
+        assert!(progress.contains("root.usage-ratio > 1 ? 1"));
         for scrollable_page in [overview, details, editor, settings] {
             assert!(scrollable_page.contains("ScrollView"));
         }

@@ -1,7 +1,6 @@
 import { ScrollView, VerticalBox } from "std-widgets.slint";
-import { AccountCard, AccountCardData } from "../components/account-card.slint";
+import { AccountListItem, AccountCardData } from "../components/account-list-item.slint";
 import { EmptyState } from "../components/empty-state.slint";
-import { PageHeader } from "../components/page-header.slint";
 import { Strings } from "../i18n/strings.slint";
 import { Theme } from "../theme/tokens.slint";
 
@@ -19,19 +18,34 @@ export component OverviewPage inherits Rectangle {
     background: #00000000;
 
     VerticalBox {
-        spacing: 16px;
+        spacing: 12px;
 
-        PageHeader {
-            title: Strings.overview-title;
-            subtitle: Strings.overview-subtitle;
-            action-text: "+ " + Strings.add-account;
-            action-requested => { root.add-account-requested(); }
+        HorizontalLayout {
+            height: 30px;
+            Text {
+                text: Strings.subscriptions;
+                font-size: 17px;
+                font-weight: 700;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.accounts.length + " " + Strings.account-count;
+                font-size: Theme.caption-font-size;
+                color: Theme.text-secondary;
+                vertical-alignment: center;
+            }
         }
 
         EmptyState {
             visible: root.accounts.length == 0;
-            vertical-stretch: 1;
             add-account-requested => { root.add-account-requested(); }
+        }
+
+        Rectangle {
+            visible: root.accounts.length == 0;
+            vertical-stretch: 1;
         }
 
         account-scroll := ScrollView {
@@ -41,12 +55,12 @@ export component OverviewPage inherits Rectangle {
             viewport-height: max(self.visible-height, account-list.preferred-height);
 
             account-list := VerticalBox {
-                width: account-scroll.visible-width - 14px;
+                width: account-scroll.visible-width;
                 height: account-scroll.viewport-height;
-                spacing: 14px;
+                spacing: Theme.card-gap;
                 padding-bottom: 12px;
 
-                for account[index] in root.accounts: AccountCard {
+                for account[index] in root.accounts: AccountListItem {
                     data: account;
                     refresh-requested(id) => { root.refresh-account-requested(id); }
                     open-details-requested(id) => { root.open-account-requested(id); }

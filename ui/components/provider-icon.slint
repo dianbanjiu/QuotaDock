@@ -1,0 +1,20 @@
+import { Theme } from "../theme/tokens.slint";
+
+export component ProviderIcon inherits Rectangle {
+    in property <string> provider-name;
+
+    width: Theme.provider-icon-size;
+    height: Theme.provider-icon-size;
+    border-radius: 12px;
+    background: Theme.normal-accent;
+
+    Text {
+        text: root.provider-name == "Just My Socks" ? "JM" : root.provider-name;
+        color: Theme.text-on-accent;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

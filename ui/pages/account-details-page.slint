@@ -1,6 +1,6 @@
 import { Button, HorizontalBox, ScrollView, VerticalBox } from "std-widgets.slint";
-import { AccountCardData } from "../components/account-card.slint";
-import { StatusBadge } from "../components/status-badge.slint";
+import { AccountCardData } from "../components/account-list-item.slint";
+import { StatusPill } from "../components/status-pill.slint";
 import { TrafficHistoryPlaceholder } from "../components/traffic-history-placeholder.slint";
 import { TrafficProgress } from "../components/traffic-progress.slint";
 import { Theme } from "../theme/tokens.slint";
@@ -44,7 +44,7 @@ export component AccountDetailsPage inherits Rectangle {
             }
 
             Rectangle { horizontal-stretch: 1; }
-            StatusBadge { status-text: root.account.status-text; status-kind: root.account.status-kind; width: 112px; }
+            StatusPill { status-text: root.account.status-text; status-kind: root.account.status-kind; width: 112px; }
             Button {
                 text: root.account.is-refreshing ? Strings.refreshing : Strings.refresh;
                 enabled: !root.account.is-refreshing && root.account.enabled;

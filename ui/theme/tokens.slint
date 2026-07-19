@@ -9,8 +9,10 @@ export global Theme {
     in-out property <color> navigation-background: root.dark ? #101316 : #18232b;
     in-out property <color> navigation-selected: root.dark ? #303942 : #2c3b46;
     in-out property <color> surface: root.dark ? #22282d : #ffffff;
+    in-out property <color> surface-hover: root.dark ? #272e34 : #fbfdfd;
     in-out property <color> surface-muted: root.dark ? #30373d : #eef2f4;
     in-out property <color> border: root.dark ? #414a51 : #d7dee3;
+    in-out property <color> border-hover: root.dark ? #66737c : #b7c5ce;
     in-out property <color> text-primary: root.dark ? #f1f3f4 : #172027;
     in-out property <color> text-secondary: root.dark ? #aeb8bf : #596873;
     in-out property <color> text-on-dark: #f5f7f8;
@@ -21,6 +23,11 @@ export global Theme {
     in-out property <color> critical-accent: #c45732;
     in-out property <color> error-accent: #b33a3a;
     in-out property <color> stale-accent: #7b61a8;
+    in-out property <color> normal-surface: root.dark ? #213e38 : #e3f3ef;
+    in-out property <color> warning-surface: root.dark ? #49391f : #fff2d8;
+    in-out property <color> critical-surface: root.dark ? #4a2c23 : #fbe9e2;
+    in-out property <color> error-surface: root.dark ? #482829 : #f9e5e5;
+    in-out property <color> stale-surface: root.dark ? #382f49 : #eee8f8;
     in-out property <color> primary-hover: root.dark ? #3f9584 : #286c5e;
     in-out property <color> tooltip-background: root.dark ? #eef1f3 : #253038;
     in-out property <color> tooltip-text: root.dark ? #172027 : #ffffff;
@@ -29,6 +36,13 @@ export global Theme {
     out property <length> content-padding: 32px;
     out property <length> action-size: 36px;
     out property <length> control-radius: 8px;
+    out property <length> card-radius: 16px;
+    out property <length> card-padding: 16px;
+    out property <length> card-gap: 14px;
+    out property <length> account-card-height: 120px;
+    out property <length> icon-button-size: 34px;
+    out property <length> provider-icon-size: 40px;
+    out property <length> progress-height: 7px;
     out property <length> app-title-font-size: 24px;
     out property <length> body-font-size: 14px;
     out property <length> caption-font-size: 12px;

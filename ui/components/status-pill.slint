@@ -1,0 +1,34 @@
+import { Theme } from "../theme/tokens.slint";
+
+export component StatusPill inherits Rectangle {
+    in property <string> status-text;
+    in property <int> status-kind;
+
+    height: 22px;
+    min-width: 76px;
+    border-radius: 11px;
+    background: root.status-kind == 0 ? Theme.normal-surface
+        : root.status-kind == 1 ? Theme.warning-surface
+        : root.status-kind == 2 || root.status-kind == 3 ? Theme.critical-surface
+        : root.status-kind == 4 ? Theme.normal-surface
+        : root.status-kind == 5 ? Theme.stale-surface
+        : root.status-kind == 6 ? Theme.error-surface
+        : Theme.surface-muted;
+
+    Text {
+        text: root.status-text;
+        color: root.status-kind == 0 || root.status-kind == 4 ? Theme.normal-accent
+            : root.status-kind == 1 ? Theme.warning-accent
+            : root.status-kind == 2 || root.status-kind == 3 ? Theme.critical-accent
+            : root.status-kind == 5 ? Theme.stale-accent
+            : root.status-kind == 6 ? Theme.error-accent
+            : Theme.text-secondary;
+        font-size: Theme.caption-font-size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        x: 9px;
+        width: parent.width - 18px;
+    }
+}

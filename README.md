@@ -26,7 +26,7 @@ The current implementation provides:
 - Windows Credential Manager backed query URL storage behind a `CredentialStore` abstraction.
 - Presentation-layer account-card ViewModels and settings state mapping, keeping domain types out of Slint.
 - Centralized traffic byte and ratio formatting for decimal GB and binary GiB display.
-- Compact top toolbar navigation with overview, settings, refresh-all, and add-account actions, plus a componentized Overview page with an empty state and account cards.
+- Compact top toolbar navigation with overview, settings, refresh-all, and add-account actions, plus full-width 120px account list items with provider identity, status pills, traffic progress, and right-aligned actions.
 - Left-aligned traffic progress with bounded ratios, explicit used/remaining text, and distinct unknown and over-quota states.
 - Account details page with explicit traffic totals and percentages, reset and last-success metadata, recent-error display, refresh/edit actions, and a lightweight history placeholder.
 - Provider-aware account editor for adding and editing Just My Socks accounts, testing unsaved connection data, validating fields, and confirming discarded changes.

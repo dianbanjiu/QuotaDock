@@ -1,0 +1,225 @@
+import { Button } from "std-widgets.slint";
+import { IconButton } from "icon-button.slint";
+import { ProviderIcon } from "provider-icon.slint";
+import { StatusPill } from "status-pill.slint";
+import { TrafficProgress } from "traffic-progress.slint";
+import { Theme } from "../theme/tokens.slint";
+import { Strings } from "../i18n/strings.slint";
+
+export struct AccountCardData {
+    id: string,
+    name: string,
+    provider-name: string,
+    status-text: string,
+    status-kind: int,
+    remaining-text: string,
+    total-text: string,
+    used-text: string,
+    usage-percent-text: string,
+    remaining-percent-text: string,
+    usage-ratio: float,
+    estimated-reset-text: string,
+    last-updated-text: string,
+    recent-error-text: string,
+    is-refreshing: bool,
+    has-snapshot: bool,
+    has-valid-usage: bool,
+    is-over-quota: bool,
+    enabled: bool,
+}
+
+export component AccountListItem inherits Rectangle {
+    in property <AccountCardData> data;
+    callback refresh-requested(string);
+    callback open-details-requested(string);
+    callback edit-requested(string);
+    callback test-requested(string);
+    callback enabled-change-requested(string, bool);
+    callback delete-requested(string, string);
+
+    property <bool> actions-open: false;
+
+    height: Theme.account-card-height;
+    background: card-touch.has-hover ? Theme.surface-hover : Theme.surface;
+    border-color: card-touch.has-hover ? Theme.border-hover : Theme.border;
+    border-width: 1px;
+    border-radius: Theme.card-radius;
+
+    card-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open-details-requested(root.data.id); }
+    }
+
+    HorizontalLayout {
+        padding: Theme.card-padding;
+        spacing: 16px;
+        z: 1;
+
+        HorizontalLayout {
+            width: 204px;
+            spacing: 11px;
+
+            ProviderIcon {
+                provider-name: root.data.provider-name;
+            }
+
+            VerticalLayout {
+                spacing: 5px;
+
+                Text {
+                    text: root.data.name;
+                    height: 23px;
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.data.provider-name;
+                    height: 18px;
+                    font-size: Theme.caption-font-size;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                StatusPill {
+                    width: 112px;
+                    status-text: root.data.status-text;
+                    status-kind: root.data.status-kind;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 7px;
+
+            Text {
+                text: root.data.has-snapshot ? Strings.traffic-remaining + " " + root.data.remaining-text + " / " + root.data.total-text : Strings.traffic-unavailable;
+                height: 25px;
+                font-size: 19px;
+                font-weight: 700;
+                color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-primary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            TrafficProgress {
+                usage-ratio: root.data.usage-ratio;
+                status-kind: root.data.status-kind;
+                has-valid-usage: root.data.has-valid-usage;
+            }
+
+            HorizontalLayout {
+                height: 20px;
+                spacing: 8px;
+
+                Text {
+                    text: root.data.has-valid-usage ? Strings.traffic-used + " " + root.data.usage-percent-text : Strings.usage-unknown;
+                    color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-secondary;
+                    font-size: Theme.caption-font-size;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: Strings.estimated-reset + " " + root.data.estimated-reset-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.caption-font-size;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        VerticalLayout {
+            width: 134px;
+            spacing: 9px;
+
+            Text {
+                text: root.data.is-refreshing ? Strings.refreshing : Strings.last-updated + " " + root.data.last-updated-text;
+                height: 25px;
+                color: Theme.text-secondary;
+                font-size: Theme.caption-font-size;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 6px;
+
+                IconButton {
+                    icon: root.data.is-refreshing ? "…" : "↻";
+                    tooltip: root.data.is-refreshing ? Strings.refreshing : Strings.refresh;
+                    enabled: !root.data.is-refreshing && root.data.enabled;
+                    activated => { root.refresh-requested(root.data.id); }
+                }
+
+                IconButton {
+                    icon: "✎";
+                    tooltip: Strings.edit;
+                    activated => { root.edit-requested(root.data.id); }
+                }
+
+                IconButton {
+                    icon: "⋯";
+                    tooltip: Strings.more;
+                    activated => { root.actions-open = !root.actions-open; }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        visible: root.actions-open;
+        x: parent.width - self.width - Theme.card-padding;
+        y: parent.height - self.height - 9px;
+        width: 320px;
+        height: 44px;
+        border-radius: Theme.control-radius;
+        border-width: 1px;
+        border-color: Theme.border-hover;
+        background: Theme.surface;
+        z: 20;
+
+        HorizontalLayout {
+            padding: 5px;
+            spacing: 5px;
+
+            Button {
+                text: Strings.test;
+                clicked => {
+                    root.actions-open = false;
+                    root.test-requested(root.data.id);
+                }
+            }
+            Button {
+                text: root.data.enabled ? Strings.disable : Strings.enable;
+                clicked => {
+                    root.actions-open = false;
+                    root.enabled-change-requested(root.data.id, !root.data.enabled);
+                }
+            }
+            Button {
+                text: Strings.delete;
+                clicked => {
+                    root.actions-open = false;
+                    root.delete-requested(root.data.id, root.data.name);
+                }
+            }
+            IconButton {
+                icon: "×";
+                tooltip: Strings.close;
+                activated => { root.actions-open = false; }
+            }
+        }
+    }
+}

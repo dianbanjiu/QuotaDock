@@ -39,7 +39,6 @@ export component TooltipOverlay inherits Rectangle {
         interval: 400ms;
         running: TooltipState.pending;
         triggered => {
-            self.running = false;
             if TooltipState.pending {
                 TooltipState.pending = false;
                 TooltipState.visible = true;

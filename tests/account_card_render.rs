@@ -110,6 +110,17 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
 
     // The window-level overlay clamps tooltips inside the right edge in both placements.
     let tooltip = window.global::<TooltipState>();
+    for text in ["First tooltip", "Second tooltip"] {
+        tooltip.invoke_request_show(text.into(), 720.0, 16.0, 36.0, 36.0, 0);
+        assert!(tooltip.get_pending());
+        assert!(!tooltip.get_visible());
+        let _ = render(&software_window, 760);
+        std::thread::sleep(std::time::Duration::from_millis(420));
+        slint::platform::update_timers_and_animations();
+        let _ = render(&software_window, 760);
+        assert!(tooltip.get_visible(), "tooltip did not reappear for {text}");
+        tooltip.invoke_hide();
+    }
     tooltip.set_text("Add account tooltip".into());
     tooltip.set_anchor_x(720.0);
     tooltip.set_anchor_y(16.0);

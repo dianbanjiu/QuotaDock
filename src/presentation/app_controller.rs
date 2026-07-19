@@ -1266,7 +1266,8 @@ mod tests {
         assert!(icon_button.contains("absolute-position"));
         assert!(toolbar.contains("absolute-position"));
         assert!(tooltip_overlay.contains("interval: 400ms"));
-        assert!(tooltip_overlay.contains("self.running = false"));
+        assert!(tooltip_overlay.contains("TooltipState.pending = false"));
+        assert!(!tooltip_overlay.contains("self.running = false"));
         assert_eq!(tooltip_overlay.matches("Timer {").count(), 1);
         assert!(progress.contains("x: 0px"));
         assert!(progress.contains("root.usage-ratio > 1 ? 1"));

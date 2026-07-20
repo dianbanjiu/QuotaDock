@@ -53,9 +53,22 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
 
     let window = MainWindow::new().expect("create main window");
     let sample = sample_account();
-    window.set_overview_accounts(ModelRc::new(VecModel::from(vec![sample.clone()])));
+    let mut short_name_sample = sample.clone();
+    short_name_sample.name = "Primary".into();
+    window.set_overview_accounts(ModelRc::new(VecModel::from(vec![short_name_sample])));
     window.set_toolbar_has_enabled_accounts(true);
     window.show().expect("show main window");
+
+    // A short title starts at the identity column's left edge instead of centering in it.
+    window.window().set_size(PhysicalSize::new(760, HEIGHT));
+    let pixels = render(&software_window, 760);
+    let title_left_pixels = dark_pixels(&pixels, 760, 108, 155, 168, 178);
+    assert!(
+        title_left_pixels > 30,
+        "left title pixels: {title_left_pixels}"
+    );
+
+    window.set_overview_accounts(ModelRc::new(VecModel::from(vec![sample.clone()])));
 
     for locale_index in 0..=2 {
         window.global::<Strings>().set_locale_index(locale_index);

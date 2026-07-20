@@ -1248,8 +1248,11 @@ mod tests {
         assert!(account_item.contains("height: Theme.account-card-height"));
         assert!(account_item.contains("ProviderIcon"));
         assert!(account_item.contains("IconButton"));
-        assert!(account_item.contains("min-width: 190px"));
+        assert!(account_item.contains("identity-column-width: 190px"));
+        assert!(account_item.contains("width: root.identity-column-width"));
+        assert!(account_item.contains("min-width: root.identity-column-width"));
         assert!(account_item.contains("root.data.name"));
+        assert!(account_item.contains("horizontal-alignment: left"));
         assert!(account_item.contains("last-updated-full-text"));
         assert!(account_item.contains("root.data.remaining-text + \" / \" + root.data.total-text"));
         assert!(account_item.contains("font-size: Theme.font-size-body"));

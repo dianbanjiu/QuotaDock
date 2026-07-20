@@ -39,6 +39,7 @@ export component AccountListItem inherits Rectangle {
     callback delete-requested(string, string);
 
     property <bool> actions-open: false;
+    property <length> identity-column-width: 190px;
 
     height: Theme.account-card-height;
     background: card-touch.has-hover ? Theme.surface-hover : Theme.surface;
@@ -66,23 +67,25 @@ export component AccountListItem inherits Rectangle {
         }
 
         identity-box := Rectangle {
-            min-width: 190px;
+            width: root.identity-column-width;
             height: Theme.provider-icon-size;
-            horizontal-stretch: 1;
             background: #00000000;
 
             VerticalLayout {
                 spacing: Theme.spacing-xs;
 
                 name-box := Rectangle {
+                    min-width: root.identity-column-width;
                     height: 20px;
                     background: #00000000;
 
                     name-text := Text {
+                        width: parent.width;
                         text: root.data.name;
                         font-size: Theme.font-size-title;
                         font-weight: 600;
                         color: Theme.text-primary;
+                        horizontal-alignment: left;
                         vertical-alignment: center;
                         overflow: elide;
                     }
@@ -108,6 +111,7 @@ export component AccountListItem inherits Rectangle {
                 }
 
                 HorizontalLayout {
+                    min-width: root.identity-column-width;
                     height: 22px;
                     spacing: Theme.spacing-sm;
 
@@ -133,8 +137,8 @@ export component AccountListItem inherits Rectangle {
         metric-box := Rectangle {
             min-width: 150px;
             preferred-width: 168px;
-            max-width: 190px;
             height: Theme.provider-icon-size;
+            horizontal-stretch: 1;
             background: #00000000;
 
             Text {

@@ -1,5 +1,7 @@
 #define AppName "QuotaDock"
+#ifndef AppVersion
 #define AppVersion "0.1.0"
+#endif
 #define AppExeName "quota-dock.exe"
 
 [Setup]

@@ -38,6 +38,8 @@ To create the Windows installer after building the release executable:
 iscc.exe installer\setup.iss
 ```
 
+Pushing a version tag that matches `Cargo.toml`, such as `v0.1.0`, runs GitHub Actions and uploads the versioned installer as a workflow artifact.
+
 ## Usage
 
 1. Start QuotaDock.

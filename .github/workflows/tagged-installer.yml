@@ -1,0 +1,101 @@
+name: Build tagged installer
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tagged-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-installer:
+    name: Build Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Rust stable
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Verify tag and package version
+        id: version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$') {
+              throw "Tag '$tag' must use a semantic version such as v0.1.0."
+          }
+
+          $version = $Matches.version
+          $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
+          $package = $metadata.packages |
+              Where-Object { $_.name -eq 'quota-dock' } |
+              Select-Object -First 1
+
+          if ($null -eq $package) {
+              throw "The quota-dock package was not found in Cargo metadata."
+          }
+          if ($package.version -ne $version) {
+              throw "Tag version '$version' does not match Cargo package version '$($package.version)'."
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "installer_path=target/installer/QuotaDockSetup-$version.exe" >> $env:GITHUB_OUTPUT
+
+      - name: Run tests
+        run: cargo test --all --locked
+
+      - name: Build release executable
+        run: cargo build --release --locked
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress --limit-output
+          if ($LASTEXITCODE -ne 0) {
+              throw "Chocolatey failed to install Inno Setup with exit code $LASTEXITCODE."
+          }
+
+      - name: Build installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          INSTALLER_PATH: ${{ steps.version.outputs.installer_path }}
+        run: |
+          & iscc.exe "/DAppVersion=$env:APP_VERSION" "installer\setup.iss"
+          if ($LASTEXITCODE -ne 0) {
+              throw "Inno Setup failed with exit code $LASTEXITCODE."
+          }
+          if (-not (Test-Path -LiteralPath $env:INSTALLER_PATH)) {
+              throw "Expected installer was not created at '$env:INSTALLER_PATH'."
+          }
+
+          Get-Item -LiteralPath $env:INSTALLER_PATH |
+              Select-Object FullName, Length, LastWriteTime
+          Get-FileHash -Algorithm SHA256 -LiteralPath $env:INSTALLER_PATH
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuotaDockSetup-${{ steps.version.outputs.version }}
+          path: ${{ steps.version.outputs.installer_path }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

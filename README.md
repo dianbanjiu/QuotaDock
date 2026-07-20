@@ -1,5 +1,7 @@
 # QuotaDock
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 QuotaDock is a Rust + Slint Windows tray application for subscription traffic monitoring.
 
 ## Current Scope

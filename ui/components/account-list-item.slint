@@ -2,7 +2,6 @@ import { Button } from "std-widgets.slint";
 import { IconButton } from "icon-button.slint";
 import { ProviderIcon } from "provider-icon.slint";
 import { StatusPill } from "status-pill.slint";
-import { TrafficProgress } from "traffic-progress.slint";
 import { TooltipState } from "tooltip-overlay.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
@@ -52,100 +51,144 @@ export component AccountListItem inherits Rectangle {
         clicked => { root.open-details-requested(root.data.id); }
     }
 
-    VerticalLayout {
+    HorizontalLayout {
         padding-left: Theme.card-padding;
         padding-right: Theme.card-padding;
-        padding-top: 16px;
-        padding-bottom: 16px;
-        spacing: Theme.tooltip-gap;
+        padding-top: Theme.spacing-lg;
+        padding-bottom: Theme.spacing-lg;
+        spacing: 18px;
         z: 1;
 
-        // Identity, status, update time, and actions share one baseline.
+        ProviderIcon {
+            width: Theme.provider-icon-size;
+            height: Theme.provider-icon-size;
+            provider-name: root.data.provider-name;
+        }
+
+        identity-box := Rectangle {
+            min-width: 190px;
+            height: Theme.provider-icon-size;
+            horizontal-stretch: 1;
+            background: #00000000;
+
+            VerticalLayout {
+                spacing: Theme.spacing-xs;
+
+                name-box := Rectangle {
+                    height: 20px;
+                    background: #00000000;
+
+                    name-text := Text {
+                        text: root.data.name;
+                        font-size: Theme.font-size-title;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    name-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        changed has-hover => {
+                            if self.has-hover && name-text.preferred-width > name-box.width {
+                                TooltipState.request-show(
+                                    root.data.name,
+                                    name-box.absolute-position.x,
+                                    name-box.absolute-position.y,
+                                    name-box.width,
+                                    name-box.height,
+                                    1
+                                );
+                            } else {
+                                TooltipState.hide();
+                            }
+                        }
+                        clicked => { root.open-details-requested(root.data.id); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 22px;
+                    spacing: Theme.spacing-sm;
+
+                    Text {
+                        min-width: 74px;
+                        horizontal-stretch: 1;
+                        text: root.data.provider-name;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-size-caption;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    StatusPill {
+                        width: 92px;
+                        status-text: root.data.status-text;
+                        status-kind: root.data.status-kind;
+                    }
+                }
+            }
+        }
+
+        metric-box := Rectangle {
+            min-width: 150px;
+            preferred-width: 168px;
+            max-width: 190px;
+            height: Theme.provider-icon-size;
+            background: #00000000;
+
+            Text {
+                text: root.data.has-snapshot
+                    ? root.data.remaining-text + " / " + root.data.total-text
+                    : Strings.traffic-unavailable;
+                font-size: Theme.font-size-body;
+                font-weight: 400;
+                color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-primary;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        updated-box := Rectangle {
+            min-width: 70px;
+            preferred-width: 86px;
+            max-width: 104px;
+            height: Theme.provider-icon-size;
+            background: #00000000;
+
+            Text {
+                text: root.data.is-refreshing ? Strings.refreshing : root.data.last-updated-text;
+                color: Theme.text-secondary;
+                font-size: Theme.font-size-caption;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            updated-touch := TouchArea {
+                mouse-cursor: default;
+                changed has-hover => {
+                    if self.has-hover && !root.data.is-refreshing && root.data.last-updated-full-text != "-" {
+                        TooltipState.request-show(
+                            Strings.last-updated + " " + root.data.last-updated-full-text,
+                            updated-box.absolute-position.x,
+                            updated-box.absolute-position.y,
+                            updated-box.width,
+                            updated-box.height,
+                            1
+                        );
+                    } else {
+                        TooltipState.hide();
+                    }
+                }
+            }
+        }
+
         HorizontalLayout {
-            height: Theme.control-height-sm;
+            width: 3 * Theme.icon-button-size + 2 * Theme.spacing-sm;
+            height: Theme.icon-button-size;
             spacing: Theme.spacing-sm;
-
-            ProviderIcon {
-                width: 34px;
-                height: 34px;
-                provider-name: root.data.provider-name;
-            }
-
-            name-box := Rectangle {
-                min-width: 180px;
-                height: Theme.control-height-sm;
-                horizontal-stretch: 1;
-                background: #00000000;
-
-                name-text := Text {
-                    text: root.data.name;
-                    font-size: Theme.font-size-title;
-                    font-weight: 600;
-                    color: Theme.text-primary;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                name-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    changed has-hover => {
-                        if self.has-hover && name-text.preferred-width > name-box.width {
-                            TooltipState.request-show(
-                                root.data.name,
-                                name-box.absolute-position.x,
-                                name-box.absolute-position.y,
-                                name-box.width,
-                                name-box.height,
-                                1
-                            );
-                        } else {
-                            TooltipState.hide();
-                        }
-                    }
-                    clicked => { root.open-details-requested(root.data.id); }
-                }
-            }
-
-            StatusPill {
-                width: 100px;
-                status-text: root.data.status-text;
-                status-kind: root.data.status-kind;
-            }
-
-            updated-box := Rectangle {
-                min-width: 92px;
-                preferred-width: 112px;
-                max-width: 126px;
-                height: Theme.control-height-sm;
-                background: #00000000;
-
-                Text {
-                    text: root.data.is-refreshing ? Strings.refreshing : root.data.last-updated-text;
-                    color: Theme.text-secondary;
-                    font-size: Theme.caption-font-size;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                updated-touch := TouchArea {
-                    mouse-cursor: default;
-                    changed has-hover => {
-                        if self.has-hover && !root.data.is-refreshing && root.data.last-updated-full-text != "-" {
-                            TooltipState.request-show(
-                                Strings.last-updated + " " + root.data.last-updated-full-text,
-                                updated-box.absolute-position.x,
-                                updated-box.absolute-position.y,
-                                updated-box.width,
-                                updated-box.height,
-                                1
-                            );
-                        } else {
-                            TooltipState.hide();
-                        }
-                    }
-                }
-            }
 
             IconButton {
                 icon: @image-url("../../assets/icons/refresh.svg");
@@ -164,67 +207,6 @@ export component AccountListItem inherits Rectangle {
                 icon: @image-url("../../assets/icons/more.svg");
                 tooltip: Strings.more;
                 activated => { root.actions-open = !root.actions-open; }
-            }
-        }
-
-        // The remaining value is the primary metric; total and used data stay secondary.
-        HorizontalLayout {
-            height: 23px;
-            spacing: Theme.spacing-md;
-
-            Text {
-                min-width: 220px;
-                text: root.data.has-snapshot ? Strings.traffic-remaining + " " + root.data.remaining-text : Strings.traffic-unavailable;
-                font-size: root.data.has-snapshot ? Theme.font-size-metric : Theme.font-size-subtitle;
-                font-weight: 600;
-                color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-primary;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            Text {
-                horizontal-stretch: 1;
-                text: root.data.has-snapshot
-                    ? Strings.traffic-total + " " + root.data.total-text + " · "
-                        + (root.data.has-valid-usage ? Strings.traffic-used + " " + root.data.usage-percent-text : Strings.usage-unknown)
-                    : "";
-                color: root.data.is-over-quota ? Theme.critical-accent : Theme.text-secondary;
-                font-size: Theme.font-size-body;
-                font-weight: 400;
-                horizontal-alignment: left;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-        }
-
-        // The progress bar owns the remaining width and stays visually attached to its labels.
-        HorizontalLayout {
-            height: 20px;
-            spacing: Theme.spacing-md;
-
-            Rectangle {
-                min-width: 220px;
-                horizontal-stretch: 1;
-                background: #00000000;
-
-                TrafficProgress {
-                    y: (parent.height - self.height) / 2;
-                    width: parent.width;
-                    usage-ratio: root.data.usage-ratio;
-                    status-kind: root.data.status-kind;
-                    has-valid-usage: root.data.has-valid-usage;
-                }
-            }
-
-            Text {
-                min-width: 168px;
-                max-width: 240px;
-                text: Strings.estimated-reset + " " + root.data.estimated-reset-text;
-                color: Theme.text-secondary;
-                font-size: Theme.font-size-caption;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-                overflow: elide;
             }
         }
     }

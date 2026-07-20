@@ -54,6 +54,7 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
     let window = MainWindow::new().expect("create main window");
     let sample = sample_account();
     window.set_overview_accounts(ModelRc::new(VecModel::from(vec![sample.clone()])));
+    window.set_toolbar_has_enabled_accounts(true);
     window.show().expect("show main window");
 
     for locale_index in 0..=2 {
@@ -75,23 +76,74 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
                 light_pixels_in_row(
                     &pixels,
                     width,
-                    card_top + 126,
+                    card_top + 94,
                     page_inset,
                     width - page_inset
                 ) < 40
             );
 
             // With one card, the right edge remains card surface instead of scrollbar chrome.
-            let right_edge = pixel(&pixels, width, width - page_inset - 7, card_top + 62);
+            let right_edge = pixel(&pixels, width, width - page_inset - 7, card_top + 46);
             assert!(right_edge.red > 248 && right_edge.green > 248 && right_edge.blue > 248);
 
-            // A colored progress segment and non-empty SVG refresh icon reach the renderer.
+            // The 46px provider logo and a non-empty SVG refresh icon reach the renderer.
             assert!(
-                non_surface_pixels(&pixels, width, page_inset + 18, 224, page_inset + 156, 233)
-                    > 40
+                non_surface_pixels(
+                    &pixels,
+                    width,
+                    page_inset + 20,
+                    card_top + 23,
+                    page_inset + 66,
+                    card_top + 69
+                ) > 1_500
             );
             let refresh_left = width - page_inset - 141;
-            assert!(dark_pixels(&pixels, width, refresh_left, 150, refresh_left + 41, 184) > 8);
+            assert!(
+                dark_pixels(
+                    &pixels,
+                    width,
+                    refresh_left,
+                    card_top + 28,
+                    refresh_left + 41,
+                    card_top + 64
+                ) > 8
+            );
+
+            // The former progress row is now empty card surface in the single-row layout.
+            assert!(
+                light_pixels_in_row(
+                    &pixels,
+                    width,
+                    card_top + 76,
+                    page_inset + 20,
+                    width - page_inset - 20
+                ) > (width - 2 * page_inset - 80) as usize
+            );
+
+            // Toolbar SVGs are centered in fixed containers, independent of text baselines.
+            let refresh_button_left = width - page_inset - 190;
+            let (toolbar_top, toolbar_bottom) = dark_vertical_bounds(
+                &pixels,
+                width,
+                refresh_button_left,
+                16,
+                refresh_button_left + 142,
+                52,
+            )
+            .expect("refresh-all icon and text should render");
+            assert!(toolbar_top >= 24 && toolbar_bottom <= 44);
+            assert!((33..=35).contains(&((toolbar_top + toolbar_bottom) / 2)));
+
+            let add_center_x = width - page_inset - 18;
+            assert!(
+                bright_pixels_in_row(&pixels, width, 34, add_center_x - 9, add_center_x + 10) > 5
+            );
+            let plus_top =
+                bright_pixels(&pixels, width, add_center_x - 3, 25, add_center_x + 4, 34);
+            let plus_bottom =
+                bright_pixels(&pixels, width, add_center_x - 3, 35, add_center_x + 4, 44);
+            assert!(plus_top > 5 && plus_bottom > 5);
+            assert!(plus_top.abs_diff(plus_bottom) <= 8);
         }
     }
 
@@ -100,9 +152,9 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
     software_window.set_size(PhysicalSize::new(760, HEIGHT));
     window.window().set_size(PhysicalSize::new(760, HEIGHT));
     let pixels = render(&software_window, 760);
-    assert!(light_pixels_in_row(&pixels, 760, 274, 24, 736) > 650);
-    assert!(light_pixels_in_row(&pixels, 760, 412, 24, 736) > 650);
-    let scrollbar_pixels = non_surface_pixels(&pixels, 760, 726, 150, 735, 345);
+    assert!(light_pixels_in_row(&pixels, 760, 242, 24, 736) > 650);
+    assert!(light_pixels_in_row(&pixels, 760, 348, 24, 736) > 650);
+    let scrollbar_pixels = non_surface_pixels(&pixels, 760, 726, 150, 735, 410);
     assert!(
         scrollbar_pixels > 80,
         "scrollbar pixels: {scrollbar_pixels}"
@@ -255,6 +307,49 @@ fn light_pixels_in_row(pixels: &[RgbPixel], width: u32, y: u32, start_x: u32, en
         .map(|x| pixel(pixels, width, x, y))
         .filter(|pixel| pixel.red > 248 && pixel.green > 248 && pixel.blue > 248)
         .count()
+}
+
+fn bright_pixels_in_row(
+    pixels: &[RgbPixel],
+    width: u32,
+    y: u32,
+    start_x: u32,
+    end_x: u32,
+) -> usize {
+    (start_x..end_x)
+        .map(|x| pixel(pixels, width, x, y))
+        .filter(|pixel| pixel.red > 180 && pixel.green > 180 && pixel.blue > 180)
+        .count()
+}
+
+fn bright_pixels(
+    pixels: &[RgbPixel],
+    width: u32,
+    start_x: u32,
+    start_y: u32,
+    end_x: u32,
+    end_y: u32,
+) -> usize {
+    region(pixels, width, start_x, start_y, end_x, end_y)
+        .filter(|pixel| pixel.red > 180 && pixel.green > 180 && pixel.blue > 180)
+        .count()
+}
+
+fn dark_vertical_bounds(
+    pixels: &[RgbPixel],
+    width: u32,
+    start_x: u32,
+    start_y: u32,
+    end_x: u32,
+    end_y: u32,
+) -> Option<(u32, u32)> {
+    let mut rows = (start_y..end_y).filter(|y| {
+        (start_x..end_x)
+            .map(|x| pixel(pixels, width, x, *y))
+            .any(|pixel| pixel.red < 120 && pixel.green < 120 && pixel.blue < 120)
+    });
+    let first = rows.next()?;
+    Some((first, rows.next_back().unwrap_or(first)))
 }
 
 fn non_surface_pixels(

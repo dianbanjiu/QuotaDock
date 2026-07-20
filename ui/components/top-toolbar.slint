@@ -3,6 +3,25 @@ import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
 import { TooltipState } from "tooltip-overlay.slint";
 
+component ToolbarIcon inherits Rectangle {
+    in property <image> icon;
+    in property <brush> tint;
+
+    width: Theme.toolbar-icon-size;
+    height: Theme.action-size;
+    background: #00000000;
+
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: Theme.toolbar-icon-size;
+        height: Theme.toolbar-icon-size;
+        source: root.icon;
+        colorize: root.tint;
+        image-fit: contain;
+    }
+}
+
 component ToolbarButton inherits FocusScope {
     in property <string> title;
     in property <image> icon;
@@ -35,20 +54,18 @@ component ToolbarButton inherits FocusScope {
 
         HorizontalLayout {
             alignment: center;
-            spacing: 8px;
+            spacing: Theme.spacing-sm;
             padding-left: 8px;
             padding-right: 8px;
 
-            Image {
-                width: 17px;
-                height: 17px;
-                source: root.icon;
-                colorize: !root.enabled ? Theme.text-disabled : root.primary ? Theme.text-on-accent : Theme.text-primary;
-                image-fit: contain;
+            ToolbarIcon {
+                icon: root.icon;
+                tint: !root.enabled ? Theme.text-disabled : root.primary ? Theme.text-on-accent : Theme.text-primary;
             }
 
             Text {
                 visible: root.title != "";
+                height: Theme.action-size;
                 text: root.title;
                 color: !root.enabled ? Theme.text-disabled : root.primary ? Theme.text-on-accent : Theme.text-primary;
                 font-size: Theme.body-font-size;

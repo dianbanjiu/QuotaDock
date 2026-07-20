@@ -38,7 +38,7 @@ cargo build --release
 iscc.exe installer\setup.iss
 ```
 
-推送与 `Cargo.toml` 版本一致的标签（例如 `v0.1.0`）后，GitHub Actions 会构建带版本号的安装包并将其上传为工作流产物。
+推送与 `Cargo.toml` 版本一致的标签（例如 `v0.1.0`）后，GitHub Actions 会创建包含安装包及其 SHA-256 校验文件的 GitHub Release。
 
 ## 使用方法
 

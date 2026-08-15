@@ -178,6 +178,11 @@ fn snapshot_state(
         0.0
     };
     let usage_ratio = raw_usage_ratio.clamp(0.0, 1.0) as f32;
+    let remaining_ratio = if has_valid_usage {
+        (snapshot.remaining_bytes as f64 / snapshot.total_bytes as f64).clamp(0.0, 1.0) as f32
+    } else {
+        0.0
+    };
     let is_over_quota = has_valid_usage && snapshot.used_bytes > snapshot.total_bytes;
     let status_kind = if stale_error.is_some() {
         AccountStatusKind::Stale
@@ -210,6 +215,7 @@ fn snapshot_state(
             translate(locale, Key::Unknown).to_string()
         },
         usage_ratio,
+        remaining_ratio,
         estimated_reset_text: snapshot
             .estimated_next_reset_at
             .map(format_reset_date)
@@ -243,6 +249,7 @@ fn empty_card(
         usage_percent_text: translate(locale, Key::Unknown).to_string(),
         remaining_percent_text: translate(locale, Key::Unknown).to_string(),
         usage_ratio: 0.0,
+        remaining_ratio: 0.0,
         estimated_reset_text: "-".to_string(),
         last_updated_text: "-".to_string(),
         last_updated_full_text: "-".to_string(),
@@ -475,6 +482,7 @@ mod tests {
         assert_eq!(view.remaining_text, "76.00 GB");
         assert_eq!(view.usage_percent_text, "24.00%");
         assert_eq!(view.usage_ratio, 0.24);
+        assert_eq!(view.remaining_ratio, 0.76);
         assert_eq!(view.status_kind, AccountStatusKind::Normal);
         assert!(view.has_snapshot);
         assert!(view.has_valid_usage);
@@ -559,6 +567,7 @@ mod tests {
         );
 
         assert_eq!(view.usage_ratio, 1.0);
+        assert_eq!(view.remaining_ratio, 0.0);
         assert_eq!(view.usage_percent_text, "125.00%");
         assert_eq!(view.status_text, "Over quota");
         assert_eq!(view.status_kind, AccountStatusKind::Exhausted);
@@ -578,6 +587,7 @@ mod tests {
         );
 
         assert_eq!(view.usage_ratio, 0.0);
+        assert_eq!(view.remaining_ratio, 0.0);
         assert_eq!(view.usage_percent_text, "Unknown");
         assert_eq!(view.status_kind, AccountStatusKind::Unknown);
         assert!(!view.has_valid_usage);
@@ -603,6 +613,30 @@ mod tests {
             );
 
             assert!((view.usage_ratio - expected).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
+    fn maps_remaining_progress_to_remaining_capacity() {
+        let account = account();
+        for (remaining, expected) in [
+            (0, 0.0_f32),
+            (25_520_000_000, 0.2552_f32),
+            (100_000_000_000, 1.0_f32),
+            (120_000_000_000, 1.0_f32),
+        ] {
+            let total = 100_000_000_000_u64;
+            let used = total.saturating_sub(remaining);
+            let snapshot = snapshot_with_values(account.id, total, used, remaining);
+            let view = account_card_view_model(
+                &account,
+                &AccountQueryState::Available(snapshot),
+                TrafficUnit::Decimal,
+                false,
+                Locale::En,
+            );
+
+            assert!((view.remaining_ratio - expected).abs() < f32::EPSILON);
         }
     }
 

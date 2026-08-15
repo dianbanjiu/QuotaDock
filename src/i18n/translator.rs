@@ -291,9 +291,9 @@ entries!(
     (TrafficHistory, "Traffic History", "流量历史", "流量歷史"),
     (
         TrafficHistoryUnavailable,
-        "Historical traffic data is not available yet.",
-        "暂不提供历史流量数据。",
-        "暫不提供歷史流量資料。"
+        "No historical traffic data is available for this account.",
+        "当前账号没有可显示的历史流量数据。",
+        "目前帳號沒有可顯示的歷史流量資料。"
     ),
     (
         NoTrafficData,

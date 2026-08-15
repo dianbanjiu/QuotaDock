@@ -1,7 +1,7 @@
 import { Theme } from "../theme/tokens.slint";
 
 export component TrafficProgress inherits Rectangle {
-    in property <float> usage-ratio;
+    in property <float> remaining-ratio;
     in property <int> status-kind;
     in property <bool> has-valid-usage;
 
@@ -14,7 +14,7 @@ export component TrafficProgress inherits Rectangle {
         visible: root.has-valid-usage;
         x: 0px;
         y: 0px;
-        width: parent.width * (root.usage-ratio < 0 ? 0 : root.usage-ratio > 1 ? 1 : root.usage-ratio);
+        width: parent.width * (root.remaining-ratio < 0 ? 0 : root.remaining-ratio > 1 ? 1 : root.remaining-ratio);
         height: parent.height;
         border-radius: Theme.progress-height / 2;
         background: root.status-kind == 0 ? Theme.normal-accent

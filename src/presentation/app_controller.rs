@@ -848,6 +848,7 @@ fn account_card_data(
         usage_percent_text: view.usage_percent_text.into(),
         remaining_percent_text: view.remaining_percent_text.into(),
         usage_ratio: view.usage_ratio,
+        remaining_ratio: view.remaining_ratio,
         estimated_reset_text: view.estimated_reset_text.into(),
         last_updated_text: view.last_updated_text.into(),
         last_updated_full_text: view.last_updated_full_text.into(),
@@ -1281,7 +1282,8 @@ mod tests {
         assert!(!tooltip_overlay.contains("self.running = false"));
         assert_eq!(tooltip_overlay.matches("Timer {").count(), 1);
         assert!(progress.contains("x: 0px"));
-        assert!(progress.contains("root.usage-ratio > 1 ? 1"));
+        assert!(progress.contains("root.remaining-ratio > 1 ? 1"));
+        assert!(!progress.contains("usage-ratio"));
         assert!(overview.contains("root.accounts.length * Theme.account-card-height"));
         assert!(overview.contains("ScrollBarPolicy.as-needed"));
         assert!(overview.contains("Theme.account-list-bottom-padding"));
@@ -1296,6 +1298,13 @@ mod tests {
         assert!(account_item.contains("parent.width - self.width - Theme.card-padding"));
         assert!(details.contains("delete-requested(string, string)"));
         assert!(details.contains("TrafficHistoryPlaceholder"));
+        assert!(details.contains("Theme.details-content-max-width"));
+        assert!(details.contains("remaining-ratio: root.account.remaining-ratio"));
+        assert!(details.contains("Strings.last-updated"));
+        assert!(!details.contains("Strings.last-success"));
+        assert!(!details.contains("DetailRow { label: Strings.status"));
+        assert!(details.contains("assets/icons/refresh.svg"));
+        assert!(details.contains("assets/icons/edit.svg"));
         assert!(editor.contains("ComboBox"));
         assert!(editor.contains("test-requested"));
         assert!(editor.contains("save-requested"));
@@ -1402,6 +1411,7 @@ mod tests {
             usage_percent_text: "25.72%".into(),
             remaining_percent_text: "74.28%".into(),
             usage_ratio: 0.2572,
+            remaining_ratio: 0.7428,
             estimated_reset_text: "2026-08-06 00:00".into(),
             last_updated_text: "3 minutes ago".into(),
             last_updated_full_text: "2026-07-19 12:00".into(),

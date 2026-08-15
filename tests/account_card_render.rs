@@ -217,6 +217,67 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
     assert!(!tooltip.get_visible());
     assert!(!tooltip.get_pending());
 
+    // Details stay bounded on wide windows and the progress fill represents remaining traffic.
+    window.set_details_account(sample_account());
+    window.set_details_has_account(true);
+    window.set_current_page(2);
+    for locale_index in 0..=2 {
+        window.global::<Strings>().set_locale_index(locale_index);
+        for width in [760, 950, 1200, 1600] {
+            software_window.set_size(PhysicalSize::new(width, HEIGHT));
+            window.window().set_size(PhysicalSize::new(width, HEIGHT));
+            let pixels = render(&software_window, width);
+            let page_inset = if width < 900 { 24 } else { 32 };
+            let content_width = (width - 2 * page_inset).min(1_240);
+            let content_left = (width - content_width) / 2;
+
+            let (surface_y, detail_surface) = (180..450)
+                .map(|y| {
+                    (
+                        y,
+                        light_pixels_in_row(
+                            &pixels,
+                            width,
+                            y,
+                            content_left,
+                            content_left + content_width,
+                        ),
+                    )
+                })
+                .max_by_key(|(_, count)| *count)
+                .unwrap_or_default();
+            assert!(
+                detail_surface > (content_width - 90) as usize,
+                "details surface width: {detail_surface} at {width}px"
+            );
+            if width == 1_600 {
+                let outside = pixel(&pixels, width, content_left - 12, surface_y);
+                assert!(outside.red < 249 || outside.green < 249 || outside.blue < 249);
+            }
+
+            let widest_green_row = (180..450)
+                .map(|y| {
+                    green_pixels_in_row(
+                        &pixels,
+                        width,
+                        y,
+                        content_left + 20,
+                        content_left + content_width - 20,
+                    )
+                })
+                .max()
+                .unwrap_or_default();
+            assert!(
+                widest_green_row > (content_width / 2) as usize,
+                "remaining progress width: {widest_green_row} at {width}px"
+            );
+            assert!(
+                widest_green_row < (content_width * 4 / 5) as usize,
+                "remaining progress width: {widest_green_row} at {width}px"
+            );
+        }
+    }
+
     // Settings controls stay compact and centered for every acceptance width and locale.
     window.set_current_page(1);
     window.set_status_message("Account updated".into());
@@ -291,6 +352,7 @@ fn sample_account() -> AccountCardData {
         usage_percent_text: "27.35%".into(),
         remaining_percent_text: "72.65%".into(),
         usage_ratio: 0.2735,
+        remaining_ratio: 0.7265,
         estimated_reset_text: "2026-08-06".into(),
         last_updated_text: "3 minutes ago".into(),
         last_updated_full_text: "2026-07-20 10:00".into(),
@@ -332,6 +394,16 @@ fn bright_pixels_in_row(
     (start_x..end_x)
         .map(|x| pixel(pixels, width, x, y))
         .filter(|pixel| pixel.red > 180 && pixel.green > 180 && pixel.blue > 180)
+        .count()
+}
+
+fn green_pixels_in_row(pixels: &[RgbPixel], width: u32, y: u32, start_x: u32, end_x: u32) -> usize {
+    (start_x..end_x)
+        .map(|x| pixel(pixels, width, x, y))
+        .filter(|pixel| {
+            u16::from(pixel.green) > u16::from(pixel.red) + 30
+                && u16::from(pixel.green) > u16::from(pixel.blue) + 10
+        })
         .count()
 }
 

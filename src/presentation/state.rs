@@ -24,6 +24,8 @@ pub struct AccountCardViewModel {
     pub usage_percent_text: String,
     pub remaining_percent_text: String,
     pub usage_ratio: f32,
+    /// Clamped remaining ratio used by the remaining-capacity progress bar.
+    pub remaining_ratio: f32,
     pub estimated_reset_text: String,
     /// Compact relative time shown in the overview card.
     pub last_updated_text: String,

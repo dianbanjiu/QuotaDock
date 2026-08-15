@@ -2,26 +2,26 @@ import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
 
 export component TrafficHistoryPlaceholder inherits Rectangle {
-    height: 118px;
+    height: 82px;
     background: Theme.surface;
     border-color: Theme.border;
     border-width: 1px;
     border-radius: Theme.card-radius;
 
     VerticalLayout {
-        padding: 18px;
-        spacing: 8px;
+        padding: Theme.spacing-lg;
+        spacing: Theme.spacing-xs;
 
         Text {
             text: Strings.traffic-history;
-            font-size: 16px;
-            font-weight: 700;
+            font-size: Theme.font-size-subtitle;
+            font-weight: 600;
             color: Theme.text-primary;
         }
 
         Text {
             text: Strings.history-unavailable;
-            font-size: 13px;
+            font-size: Theme.font-size-caption;
             color: Theme.text-secondary;
         }
     }

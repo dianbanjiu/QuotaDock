@@ -1238,8 +1238,18 @@ mod tests {
         assert!(navigation.contains("Key.Return"));
         assert!(navigation.contains("Key.Space"));
         assert!(navigation.contains("accessible-role: button"));
+        assert!(navigation.contains("root.current-page == 0 || root.current-page == 2"));
         assert!(toolbar.contains("refresh-all-requested"));
         assert!(toolbar.contains("add-account-requested"));
+        assert!(toolbar.contains("show-global-actions: root.current-page == 0"));
+        assert_eq!(
+            toolbar.matches("visible: root.show-global-actions").count(),
+            2
+        );
+        assert_eq!(
+            toolbar.matches("width: root.show-global-actions ?").count(),
+            2
+        );
         assert!(toolbar.contains("assets/icons/refresh-all.svg"));
         assert!(toolbar.contains("assets/icons/add.svg"));
         assert!(toolbar.contains("component ToolbarIcon"));

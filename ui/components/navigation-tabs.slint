@@ -71,7 +71,7 @@ export component NavigationTabs inherits Rectangle {
         NavigationTab {
             width: 86px;
             title: Strings.nav-overview;
-            selected: root.current-page == 0;
+            selected: root.current-page == 0 || root.current-page == 2;
             activated => { root.overview-requested(); }
         }
 

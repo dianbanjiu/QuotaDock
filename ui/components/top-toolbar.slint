@@ -106,6 +106,7 @@ export component TopToolbar inherits Rectangle {
     in property <int> current-page;
     in property <bool> has-enabled-accounts;
     in property <bool> is-refreshing;
+    private property <bool> show-global-actions: root.current-page == 0;
     callback overview-requested();
     callback settings-requested();
     callback refresh-all-requested();
@@ -149,8 +150,8 @@ export component TopToolbar inherits Rectangle {
         Rectangle { horizontal-stretch: 1; }
 
         ToolbarButton {
-            visible: root.current-page != 3;
-            width: root.current-page == 3 ? 0px : 142px;
+            visible: root.show-global-actions;
+            width: root.show-global-actions ? 142px : 0px;
             title: root.is-refreshing ? Strings.refreshing : Strings.refresh-all;
             icon: @image-url("../../assets/icons/refresh-all.svg");
             tooltip: Strings.refresh-all;
@@ -159,8 +160,8 @@ export component TopToolbar inherits Rectangle {
         }
 
         ToolbarButton {
-            visible: root.current-page != 3;
-            width: root.current-page == 3 ? 0px : Theme.action-size;
+            visible: root.show-global-actions;
+            width: root.show-global-actions ? Theme.action-size : 0px;
             title: "";
             icon: @image-url("../../assets/icons/add.svg");
             tooltip: Strings.add-account;

@@ -1,4 +1,4 @@
-import { Button } from "std-widgets.slint";
+import { AppButton } from "app-button.slint";
 import { IconButton } from "icon-button.slint";
 import { ProviderIcon } from "provider-icon.slint";
 import { StatusPill } from "status-pill.slint";
@@ -232,28 +232,29 @@ export component AccountListItem inherits Rectangle {
             padding: 5px;
             spacing: 5px;
 
-            Button {
+            AppButton {
                 text: Strings.test;
                 clicked => {
                     root.actions-open = false;
                     root.test-requested(root.data.id);
                 }
             }
-            Button {
+            AppButton {
                 text: root.data.enabled ? Strings.disable : Strings.enable;
                 clicked => {
                     root.actions-open = false;
                     root.enabled-change-requested(root.data.id, !root.data.enabled);
                 }
             }
-            Button {
+            AppButton {
                 text: Strings.delete;
+                kind: 2;
                 clicked => {
                     root.actions-open = false;
                     root.delete-requested(root.data.id, root.data.name);
                 }
             }
-            Button {
+            AppButton {
                 text: Strings.close;
                 clicked => { root.actions-open = false; }
             }

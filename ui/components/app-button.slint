@@ -1,0 +1,71 @@
+import { Theme } from "../theme/tokens.slint";
+
+/// A compact application button with neutral, primary, and danger semantics.
+export component AppButton inherits FocusScope {
+    in property <string> text;
+    // 0 = secondary, 1 = primary, 2 = danger.
+    in property <int> kind: 0;
+    callback clicked();
+
+    min-width: max(72px, label.preferred-width + 24px);
+    preferred-width: self.min-width;
+    height: Theme.control-height-md;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    focus-on-click: true;
+    focus-on-tab-navigation: root.enabled;
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.text;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+    key-pressed(event) => {
+        if (root.enabled && (event.text == Key.Return || event.text == Key.Space)) {
+            root.clicked();
+            accept
+        } else {
+            reject
+        }
+    }
+
+    Rectangle {
+        border-radius: Theme.control-radius;
+        border-width: root.has-focus ? 2px : 1px;
+        border-color: !root.enabled ? Theme.border
+            : root.kind == 1 ? Theme.normal-accent
+            : root.kind == 2 ? Theme.error-accent
+            : root.has-focus ? Theme.normal-accent
+            : Theme.border;
+        background: !root.enabled ? Theme.surface-muted
+            : root.kind == 1 ? (touch.has-hover ? Theme.primary-hover : Theme.normal-accent)
+            : root.kind == 2 ? (touch.has-hover ? Theme.danger-hover : Theme.error-accent)
+            : touch.has-hover ? Theme.toolbar-hover
+            : Theme.surface;
+
+        label := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: root.text;
+            color: !root.enabled ? Theme.text-disabled
+                : root.kind == 0 ? Theme.text-primary
+                : Theme.text-on-accent;
+            font-size: Theme.font-size-body;
+            font-weight: root.kind == 0 ? 500 : 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                root.focus();
+                root.clicked();
+            }
+        }
+    }
+}

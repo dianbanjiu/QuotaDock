@@ -211,8 +211,8 @@ export component MainWindow inherits Window {
         visible: root.delete-confirmation-visible;
         width: parent.width;
         height: parent.height;
-        title: Strings.delete-account-prefix + root.delete-account-name + Strings.delete-account-suffix;
-        message: Strings.delete-account-message;
+        title: Strings.delete-account-title;
+        message: Strings.delete-account-prefix + root.delete-account-name + Strings.delete-account-suffix + "\n" + Strings.delete-account-message;
         confirm-text: Strings.delete;
         cancel-text: Strings.cancel;
         cancelled => { root.delete-confirmation-visible = false; }

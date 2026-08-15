@@ -1,4 +1,5 @@
-import { Button, ComboBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { ComboBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { AppButton } from "../components/app-button.slint";
 import { ConfirmationDialog } from "../components/confirmation-dialog.slint";
 import { ProviderForm } from "../components/provider-form.slint";
 import { Theme } from "../theme/tokens.slint";
@@ -41,7 +42,7 @@ export component AccountEditorPage inherits Rectangle {
 
         HorizontalLayout {
             height: 36px;
-            Button {
+            AppButton {
                 text: Strings.back-overview;
                 clicked => {
                     if (root.has-unsaved-changes) {
@@ -65,9 +66,10 @@ export component AccountEditorPage inherits Rectangle {
                 overflow: elide;
             }
             Rectangle { horizontal-stretch: 1; }
-            Button {
+            AppButton {
                 visible: root.mode == 1;
                 text: Strings.delete;
+                kind: 2;
                 enabled: !root.is-testing && !root.is-saving;
                 clicked => { root.delete-requested(root.account-id, root.account-name); }
             }
@@ -150,7 +152,7 @@ export component AccountEditorPage inherits Rectangle {
                                 vertical-alignment: center;
                             }
                             Rectangle { horizontal-stretch: 1; }
-                            Button {
+                            AppButton {
                                 text: root.enabled ? Strings.enabled : Strings.disabled;
                                 enabled: !root.is-testing && !root.is-saving;
                                 clicked => {
@@ -182,12 +184,12 @@ export component AccountEditorPage inherits Rectangle {
                             height: 36px;
                             alignment: end;
                             spacing: 8px;
-                            Button {
+                            AppButton {
                                 text: root.is-testing ? Strings.testing : Strings.test-connection;
                                 enabled: !root.is-testing && !root.is-saving;
                                 clicked => { root.test-requested(); }
                             }
-                            Button {
+                            AppButton {
                                 text: Strings.cancel;
                                 enabled: !root.is-testing && !root.is-saving;
                                 clicked => {
@@ -198,8 +200,9 @@ export component AccountEditorPage inherits Rectangle {
                                     }
                                 }
                             }
-                            Button {
+                            AppButton {
                                 text: root.is-saving ? Strings.saving : Strings.save;
+                                kind: 1;
                                 enabled: !root.is-testing && !root.is-saving;
                                 clicked => { root.save-requested(); }
                             }

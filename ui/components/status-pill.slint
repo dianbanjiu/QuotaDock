@@ -17,11 +17,11 @@ export component StatusPill inherits Rectangle {
 
     Text {
         text: root.status-text;
-        color: root.status-kind == 0 || root.status-kind == 4 ? Theme.normal-accent
-            : root.status-kind == 1 ? Theme.warning-accent
-            : root.status-kind == 2 || root.status-kind == 3 ? Theme.critical-accent
-            : root.status-kind == 5 ? Theme.stale-accent
-            : root.status-kind == 6 ? Theme.error-accent
+        color: root.status-kind == 0 || root.status-kind == 4 ? Theme.normal-foreground
+            : root.status-kind == 1 ? Theme.warning-foreground
+            : root.status-kind == 2 || root.status-kind == 3 ? Theme.critical-foreground
+            : root.status-kind == 5 ? Theme.stale-foreground
+            : root.status-kind == 6 ? Theme.error-foreground
             : Theme.text-secondary;
         font-size: Theme.caption-font-size;
         font-weight: 600;

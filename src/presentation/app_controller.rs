@@ -1217,6 +1217,8 @@ mod tests {
     #[test]
     fn declarative_ui_keeps_responsive_keyboard_and_scroll_contracts() {
         let app_window = include_str!("../../ui/app-window.slint");
+        let app_button = include_str!("../../ui/components/app-button.slint");
+        let app_switch = include_str!("../../ui/components/app-switch.slint");
         let navigation = include_str!("../../ui/components/navigation-tabs.slint");
         let toolbar = include_str!("../../ui/components/top-toolbar.slint");
         let account_item = include_str!("../../ui/components/account-list-item.slint");
@@ -1229,6 +1231,7 @@ mod tests {
         let settings = include_str!("../../ui/pages/settings-page.slint");
         let settings_section = include_str!("../../ui/components/settings-section.slint");
         let setting_row = include_str!("../../ui/components/setting-row.slint");
+        let status_pill = include_str!("../../ui/components/status-pill.slint");
 
         assert!(app_window.contains("min-width: 760px"));
         assert!(app_window.contains("TopToolbar"));
@@ -1344,12 +1347,25 @@ mod tests {
         assert!(settings_section.contains("@children"));
         assert!(settings_section.contains("Theme.settings-section-padding"));
         assert!(setting_row.contains("Switch"));
+        assert!(setting_row.contains("AppSwitch"));
         assert!(setting_row.contains("ComboBox"));
         assert!(setting_row.contains("cross-axis-alignment: center"));
         assert!(setting_row.contains("Theme.setting-row-height"));
         assert!(setting_row.contains("Theme.control-height-md"));
         assert!(setting_row.contains("Theme.settings-number-width"));
         assert!(setting_row.contains("font-size: Theme.font-size-body"));
+        assert!(app_button.contains("root.kind == 1"));
+        assert!(app_button.contains("root.kind == 2"));
+        assert!(app_button.contains("accessible-role: button"));
+        assert!(app_switch.contains("accessible-role: switch"));
+        assert!(app_switch.contains("accessible-checked <=> root.checked"));
+        assert!(status_pill.contains("Theme.normal-foreground"));
+        assert!(status_pill.contains("Theme.warning-foreground"));
+        assert!(status_pill.contains("Theme.critical-foreground"));
+        assert!(status_pill.contains("Theme.error-foreground"));
+        assert!(status_pill.contains("Theme.stale-foreground"));
+        assert!(app_window.contains("title: Strings.delete-account-title"));
+        assert!(app_window.contains("root.delete-account-name"));
         for ui_source in [
             app_window,
             navigation,
@@ -1381,6 +1397,55 @@ mod tests {
             assert!(icon.starts_with(b"<svg"));
             assert!(icon.len() > 100);
         }
+    }
+
+    #[test]
+    fn semantic_status_foregrounds_meet_wcag_text_contrast() {
+        let theme = include_str!("../../ui/theme/tokens.slint");
+        let pairs = [
+            ("#8ad8c6", "#213e38"),
+            ("#25695b", "#e3f3ef"),
+            ("#f1c874", "#49391f"),
+            ("#815400", "#fff2d8"),
+            ("#ffb197", "#4a2c23"),
+            ("#963919", "#fbe9e2"),
+            ("#ffb0b0", "#482829"),
+            ("#982929", "#f9e5e5"),
+            ("#d4c0f0", "#382f49"),
+            ("#654990", "#eee8f8"),
+        ];
+
+        for (foreground, background) in pairs {
+            assert!(theme.contains(foreground));
+            assert!(theme.contains(background));
+            assert!(
+                contrast_ratio(foreground, background) >= 4.5,
+                "{foreground} on {background} does not meet 4.5:1"
+            );
+        }
+    }
+
+    fn contrast_ratio(foreground: &str, background: &str) -> f64 {
+        let foreground = relative_luminance(parse_hex_color(foreground));
+        let background = relative_luminance(parse_hex_color(background));
+        (foreground.max(background) + 0.05) / (foreground.min(background) + 0.05)
+    }
+
+    fn parse_hex_color(value: &str) -> [u8; 3] {
+        let parse = |range| u8::from_str_radix(&value[range], 16).unwrap_or_default();
+        [parse(1..3), parse(3..5), parse(5..7)]
+    }
+
+    fn relative_luminance(color: [u8; 3]) -> f64 {
+        let linear = |channel: u8| {
+            let channel = f64::from(channel) / 255.0;
+            if channel <= 0.04045 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color[0]) + 0.7152 * linear(color[1]) + 0.0722 * linear(color[2])
     }
 
     fn assert_ui_layout_matrix(window: &MainWindow) {

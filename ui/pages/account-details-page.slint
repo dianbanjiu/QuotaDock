@@ -1,5 +1,6 @@
-import { Button, ScrollView, VerticalBox } from "std-widgets.slint";
+import { ScrollView, VerticalBox } from "std-widgets.slint";
 import { AccountCardData } from "../components/account-list-item.slint";
+import { AppButton } from "../components/app-button.slint";
 import { IconButton } from "../components/icon-button.slint";
 import { ProviderIcon } from "../components/provider-icon.slint";
 import { StatusPill } from "../components/status-pill.slint";
@@ -67,7 +68,7 @@ export component AccountDetailsPage inherits Rectangle {
 
                 HorizontalLayout {
                     height: Theme.control-height-md;
-                    Button { text: Strings.back-overview; clicked => { root.back-requested(); } }
+                    AppButton { text: Strings.back-overview; clicked => { root.back-requested(); } }
                     Rectangle { horizontal-stretch: 1; }
                 }
 
@@ -133,8 +134,9 @@ export component AccountDetailsPage inherits Rectangle {
                     visible: root.actions-open;
                     height: root.actions-open ? Theme.control-height-md : 0px;
                     alignment: end;
-                    Button {
+                    AppButton {
                         text: Strings.delete;
+                        kind: 2;
                         clicked => {
                             root.actions-open = false;
                             root.delete-requested(root.account.id, root.account.name);

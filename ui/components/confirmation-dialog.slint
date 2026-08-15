@@ -1,4 +1,5 @@
-import { Button, HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { AppButton } from "app-button.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
 
@@ -37,8 +38,8 @@ export component ConfirmationDialog inherits Rectangle {
             HorizontalBox {
                 alignment: end;
                 spacing: 8px;
-                Button { text: root.cancel-text; clicked => { root.cancelled(); } }
-                Button { text: root.confirm-text; clicked => { root.confirmed(); } }
+                AppButton { text: root.cancel-text; clicked => { root.cancelled(); } }
+                AppButton { text: root.confirm-text; kind: 2; clicked => { root.confirmed(); } }
             }
         }
     }

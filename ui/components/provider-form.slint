@@ -1,4 +1,5 @@
-import { Button, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+import { HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+import { AppButton } from "app-button.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Strings } from "../i18n/strings.slint";
 
@@ -51,7 +52,7 @@ export component ProviderForm inherits VerticalBox {
             }
         }
 
-        Button {
+        AppButton {
             width: 78px;
             text: root.query-url-revealed ? Strings.hide : Strings.show;
             enabled: root.control-enabled;

@@ -1,0 +1,70 @@
+import { Theme } from "../theme/tokens.slint";
+
+/// Theme-aware switch used by application-owned forms and settings.
+export component AppSwitch inherits FocusScope {
+    in-out property <bool> checked;
+    in property <string> label;
+    callback toggled();
+
+    width: 42px;
+    height: 24px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    focus-on-click: true;
+    focus-on-tab-navigation: root.enabled;
+    accessible-role: switch;
+    accessible-enabled: root.enabled;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked <=> root.checked;
+    accessible-action-default => { root.toggle(); }
+
+    function toggle() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+
+    key-pressed(event) => {
+        if (root.enabled && (event.text == Key.Return || event.text == Key.Space)) {
+            root.toggle();
+            accept
+        } else {
+            reject
+        }
+    }
+
+    rail := Rectangle {
+        x: 1px;
+        y: 2px;
+        width: parent.width - 2px;
+        height: parent.height - 4px;
+        border-radius: self.height / 2;
+        border-width: root.has-focus ? 2px : 1px;
+        border-color: root.has-focus ? Theme.normal-accent : root.checked ? Theme.normal-accent : Theme.border-hover;
+        background: !root.enabled ? Theme.surface-muted
+            : root.checked ? Theme.normal-accent
+            : Theme.surface-muted;
+
+        knob := Rectangle {
+            x: root.checked ? parent.width - self.width - 3px : 3px;
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            border-radius: self.height / 2;
+            background: !root.enabled ? Theme.text-disabled : root.checked ? Theme.text-on-accent : Theme.text-secondary;
+
+            animate x { duration: 120ms; easing: ease-out; }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.focus();
+            root.toggle();
+        }
+    }
+}

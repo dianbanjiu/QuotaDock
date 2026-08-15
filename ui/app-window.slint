@@ -91,6 +91,7 @@ export component MainWindow inherits Window {
         TopToolbar {
             height: Theme.toolbar-height;
             current-page: root.current-page;
+            has-accounts: root.overview-accounts.length > 0;
             has-enabled-accounts: root.toolbar-has-enabled-accounts;
             is-refreshing: root.toolbar-is-refreshing;
             overview-requested => { root.current-page = 0; }

@@ -104,9 +104,10 @@ component ToolbarButton inherits FocusScope {
 
 export component TopToolbar inherits Rectangle {
     in property <int> current-page;
+    in property <bool> has-accounts;
     in property <bool> has-enabled-accounts;
     in property <bool> is-refreshing;
-    private property <bool> show-global-actions: root.current-page == 0;
+    private property <bool> show-global-actions: root.current-page == 0 && root.has-accounts;
     callback overview-requested();
     callback settings-requested();
     callback refresh-all-requested();

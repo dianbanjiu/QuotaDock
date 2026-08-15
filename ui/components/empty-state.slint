@@ -9,13 +9,13 @@ export component EmptyState inherits Rectangle {
     background: Theme.surface;
     border-color: Theme.border;
     border-width: 1px;
-    height: 190px;
+    height: 176px;
     border-radius: Theme.card-radius;
 
     VerticalBox {
         alignment: center;
-        spacing: 12px;
-        padding: 28px;
+        spacing: 10px;
+        padding: 24px;
 
         Text {
             text: Strings.no-accounts;
@@ -34,9 +34,9 @@ export component EmptyState inherits Rectangle {
         }
 
         AppButton {
+            width: 148px;
             text: Strings.add-account;
             kind: 1;
-            min-width: 124px;
             horizontal-stretch: 0;
             clicked => { root.add-account-requested(); }
         }

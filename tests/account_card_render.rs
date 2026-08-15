@@ -160,6 +160,12 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
         }
     }
 
+    // A wider card gives the account identity area space before expanding traffic metrics.
+    software_window.set_size(PhysicalSize::new(1_040, HEIGHT));
+    window.window().set_size(PhysicalSize::new(1_040, HEIGHT));
+    let pixels = render(&software_window, 1_040);
+    assert!(dark_pixels(&pixels, 1_040, 306, 148, 410, 180) > 20);
+
     // Multiple cards stay top-aligned and enable the scrollbar only after content overflows.
     window.set_overview_accounts(ModelRc::new(VecModel::from(vec![sample; 4])));
     software_window.set_size(PhysicalSize::new(760, HEIGHT));
@@ -172,6 +178,23 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
         scrollbar_pixels > 80,
         "scrollbar pixels: {scrollbar_pixels}"
     );
+
+    // The empty state stays compact and becomes the only add-account call to action.
+    window.set_overview_accounts(ModelRc::new(VecModel::<AccountCardData>::default()));
+    let pixels = render(&software_window, 760);
+    let empty_card_width = light_pixels_in_row(&pixels, 760, 150, 24, 736);
+    assert!(
+        (480..=530).contains(&empty_card_width),
+        "empty state width: {empty_card_width}"
+    );
+    assert!(
+        (220..300)
+            .map(|y| green_pixels_in_row(&pixels, 760, y, 0, 760))
+            .max()
+            .unwrap_or_default()
+            > 120
+    );
+    assert!(green_pixels_in_row(&pixels, 760, 34, 500, 736) < 5);
 
     // The window-level overlay clamps tooltips inside the right edge in both placements.
     let tooltip = window.global::<TooltipState>();

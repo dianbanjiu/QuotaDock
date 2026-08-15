@@ -43,7 +43,9 @@ export component OverviewPage inherits Rectangle {
 
             EmptyState {
                 visible: root.accounts.length == 0;
-                width: parent.width;
+                x: (parent.width - self.width) / 2;
+                y: Theme.spacing-md;
+                width: min(parent.width, 520px);
                 add-account-requested => { root.add-account-requested(); }
             }
 

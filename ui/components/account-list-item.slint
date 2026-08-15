@@ -39,9 +39,6 @@ export component AccountListItem inherits Rectangle {
     callback enabled-change-requested(string, bool);
     callback delete-requested(string, string);
 
-    property <bool> actions-open: false;
-    property <length> identity-column-width: 190px;
-
     height: Theme.account-card-height;
     background: card-touch.has-hover ? Theme.surface-hover : Theme.surface;
     border-color: card-touch.has-hover ? Theme.border-hover : Theme.border;
@@ -68,7 +65,9 @@ export component AccountListItem inherits Rectangle {
         }
 
         identity-box := Rectangle {
-            width: root.identity-column-width;
+            min-width: 190px;
+            preferred-width: 280px;
+            horizontal-stretch: 2;
             height: Theme.provider-icon-size;
             background: #00000000;
 
@@ -76,7 +75,6 @@ export component AccountListItem inherits Rectangle {
                 spacing: Theme.spacing-xs;
 
                 name-box := Rectangle {
-                    min-width: root.identity-column-width;
                     height: 20px;
                     background: #00000000;
 
@@ -112,7 +110,6 @@ export component AccountListItem inherits Rectangle {
                 }
 
                 HorizontalLayout {
-                    min-width: root.identity-column-width;
                     height: 22px;
                     spacing: Theme.spacing-sm;
 
@@ -211,52 +208,66 @@ export component AccountListItem inherits Rectangle {
             IconButton {
                 icon: @image-url("../../assets/icons/more.svg");
                 tooltip: Strings.more;
-                activated => { root.actions-open = !root.actions-open; }
+                activated => { actions-popup.show(); }
             }
         }
     }
 
-    Rectangle {
-        visible: root.actions-open;
-        x: parent.width - self.width - Theme.card-padding;
-        y: parent.height - self.height - 8px;
-        width: 348px;
-        height: 44px;
-        border-radius: Theme.control-radius;
-        border-width: 1px;
-        border-color: Theme.border-hover;
-        background: Theme.surface;
-        z: 20;
+    actions-popup := PopupWindow {
+        x: root.width - self.width - Theme.card-padding;
+        y: root.height - 6px;
+        width: 220px;
+        height: 132px;
+        close-policy: close-on-click-outside;
+        forward-focus: menu-focus;
 
-        HorizontalLayout {
-            padding: 5px;
-            spacing: 5px;
+        menu-focus := FocusScope {
+            focus-on-tab-navigation: true;
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    actions-popup.close();
+                    accept
+                } else {
+                    reject
+                }
+            }
 
-            AppButton {
-                text: Strings.test;
-                clicked => {
-                    root.actions-open = false;
-                    root.test-requested(root.data.id);
+            Rectangle {
+                background: Theme.surface;
+                border-color: Theme.border-hover;
+                border-width: 1px;
+                border-radius: Theme.control-radius;
+
+                VerticalLayout {
+                    padding: Theme.spacing-sm;
+                    spacing: Theme.spacing-xs;
+
+                    AppButton {
+                        horizontal-stretch: 1;
+                        text: Strings.test;
+                        clicked => {
+                            actions-popup.close();
+                            root.test-requested(root.data.id);
+                        }
+                    }
+                    AppButton {
+                        horizontal-stretch: 1;
+                        text: root.data.enabled ? Strings.disable : Strings.enable;
+                        clicked => {
+                            actions-popup.close();
+                            root.enabled-change-requested(root.data.id, !root.data.enabled);
+                        }
+                    }
+                    AppButton {
+                        horizontal-stretch: 1;
+                        text: Strings.delete;
+                        kind: 2;
+                        clicked => {
+                            actions-popup.close();
+                            root.delete-requested(root.data.id, root.data.name);
+                        }
+                    }
                 }
-            }
-            AppButton {
-                text: root.data.enabled ? Strings.disable : Strings.enable;
-                clicked => {
-                    root.actions-open = false;
-                    root.enabled-change-requested(root.data.id, !root.data.enabled);
-                }
-            }
-            AppButton {
-                text: Strings.delete;
-                kind: 2;
-                clicked => {
-                    root.actions-open = false;
-                    root.delete-requested(root.data.id, root.data.name);
-                }
-            }
-            AppButton {
-                text: Strings.close;
-                clicked => { root.actions-open = false; }
             }
         }
     }

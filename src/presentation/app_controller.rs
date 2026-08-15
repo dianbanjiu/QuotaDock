@@ -1244,7 +1244,9 @@ mod tests {
         assert!(navigation.contains("root.current-page == 0 || root.current-page == 2"));
         assert!(toolbar.contains("refresh-all-requested"));
         assert!(toolbar.contains("add-account-requested"));
-        assert!(toolbar.contains("show-global-actions: root.current-page == 0"));
+        assert!(
+            toolbar.contains("show-global-actions: root.current-page == 0 && root.has-accounts")
+        );
         assert_eq!(
             toolbar.matches("visible: root.show-global-actions").count(),
             2
@@ -1262,9 +1264,9 @@ mod tests {
         assert!(account_item.contains("height: Theme.account-card-height"));
         assert!(account_item.contains("ProviderIcon"));
         assert!(account_item.contains("IconButton"));
-        assert!(account_item.contains("identity-column-width: 190px"));
-        assert!(account_item.contains("width: root.identity-column-width"));
-        assert!(account_item.contains("min-width: root.identity-column-width"));
+        assert!(account_item.contains("min-width: 190px"));
+        assert!(account_item.contains("preferred-width: 280px"));
+        assert!(account_item.contains("horizontal-stretch: 2"));
         assert!(account_item.contains("root.data.name"));
         assert!(account_item.contains("horizontal-alignment: left"));
         assert!(account_item.contains("last-updated-full-text"));
@@ -1281,6 +1283,11 @@ mod tests {
         assert!(!account_item.contains('↻'));
         assert!(!account_item.contains('✎'));
         assert!(!account_item.contains('⋯'));
+        assert!(account_item.contains("actions-popup := PopupWindow"));
+        assert!(account_item.contains("close-policy: close-on-click-outside"));
+        assert!(account_item.contains("event.text == Key.Escape"));
+        assert!(!account_item.contains("Strings.close"));
+        assert!(!account_item.contains("actions-open"));
         assert!(icon_button.contains("in property <image> icon"));
         assert!(icon_button.contains("accessible-label: root.tooltip"));
         assert!(icon_button.contains("TooltipState.request-show"));
@@ -1307,8 +1314,9 @@ mod tests {
         assert!(!overview.contains("status-message"));
         assert!(!overview.contains("max(self.visible-height"));
         assert!(!overview.contains("visible-width - 14px"));
+        assert!(overview.contains("width: min(parent.width, 520px)"));
         assert_eq!(overview.matches("vertical-stretch: 1").count(), 1);
-        assert!(account_item.contains("parent.width - self.width - Theme.card-padding"));
+        assert!(account_item.contains("root.width - self.width - Theme.card-padding"));
         assert!(details.contains("delete-requested(string, string)"));
         assert!(details.contains("TrafficHistoryPlaceholder"));
         assert!(details.contains("Theme.details-content-max-width"));

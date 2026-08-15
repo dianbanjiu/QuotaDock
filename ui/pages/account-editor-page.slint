@@ -1,5 +1,6 @@
-import { ComboBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { AppButton } from "../components/app-button.slint";
+import { AppSwitch } from "../components/app-switch.slint";
 import { ConfirmationDialog } from "../components/confirmation-dialog.slint";
 import { ProviderForm } from "../components/provider-form.slint";
 import { Theme } from "../theme/tokens.slint";
@@ -37,78 +38,103 @@ export component AccountEditorPage inherits Rectangle {
     property <bool> confirm-discard: false;
     background: #00000000;
 
+    function request-close() {
+        if (root.has-unsaved-changes) {
+            root.confirm-discard = true;
+        } else {
+            root.back-requested();
+        }
+    }
+
     VerticalLayout {
-        spacing: 12px;
+        spacing: Theme.spacing-md;
 
         HorizontalLayout {
-            height: 36px;
-            AppButton {
-                text: Strings.back-overview;
-                clicked => {
-                    if (root.has-unsaved-changes) {
-                        root.confirm-discard = true;
-                    } else {
-                        root.back-requested();
+            height: Theme.control-height-md;
+            alignment: center;
+
+            header-shell := Rectangle {
+                width: min(root.width, Theme.editor-content-max-width);
+                horizontal-stretch: 0;
+                background: #00000000;
+
+                HorizontalLayout {
+                    spacing: Theme.spacing-md;
+
+                    AppButton {
+                        text: Strings.back-overview;
+                        clicked => { root.request-close(); }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.mode == 0 ? Strings.account-add-title : Strings.account-edit-title;
+                        font-size: 22px;
+                        font-weight: 700;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    AppButton {
+                        visible: root.mode == 1;
+                        text: Strings.delete;
+                        kind: 2;
+                        enabled: !root.is-testing && !root.is-saving;
+                        clicked => { root.delete-requested(root.account-id, root.account-name); }
                     }
                 }
-            }
-            Rectangle { horizontal-stretch: 1; }
-        }
-
-        HorizontalLayout {
-            height: 36px;
-            Text {
-                text: root.mode == 0 ? Strings.account-add-title : Strings.account-edit-title;
-                font-size: 22px;
-                font-weight: 700;
-                color: Theme.text-primary;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            Rectangle { horizontal-stretch: 1; }
-            AppButton {
-                visible: root.mode == 1;
-                text: Strings.delete;
-                kind: 2;
-                enabled: !root.is-testing && !root.is-saving;
-                clicked => { root.delete-requested(root.account-id, root.account-name); }
             }
         }
 
         editor-scroll := ScrollView {
             vertical-stretch: 1;
             viewport-width: self.width;
-            viewport-height: max(self.visible-height, editor-content.preferred-height);
+            viewport-height: max(self.visible-height, form-card.height + Theme.spacing-md);
 
-            editor-content := VerticalBox {
+            editor-content := Rectangle {
                 width: editor-scroll.visible-width;
                 height: editor-scroll.viewport-height;
-                spacing: 12px;
-                padding-bottom: 12px;
+                background: #00000000;
 
-                Rectangle {
-                    height: 356px
-                        + (root.name-error != "" ? 22px : 0px)
-                        + (root.query-url-error != "" ? 22px : 0px)
-                        + (root.test-status != "" ? 128px : 0px);
+                form-card := Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    width: min(parent.width, Theme.editor-content-max-width);
+                    height: form-layout.preferred-height;
                     background: Theme.surface;
                     border-color: Theme.border;
                     border-width: 1px;
                     border-radius: Theme.card-radius;
 
-                    VerticalLayout {
+                    form-layout := VerticalLayout {
                         padding: 20px;
-                        spacing: 12px;
+                        spacing: Theme.spacing-md;
 
                         VerticalLayout {
                             spacing: 7px;
                             FormLabel { text: Strings.account-provider; height: 18px; }
-                            ComboBox {
-                                model: ["Just My Socks"];
-                                current-index <=> root.provider-index;
-                                enabled: !root.is-testing && !root.is-saving;
-                                selected(value) => {
-                                    root.has-unsaved-changes = true;
+                            Rectangle {
+                                height: Theme.control-height-md;
+                                background: Theme.surface-muted;
+                                border-color: Theme.border;
+                                border-width: 1px;
+                                border-radius: Theme.control-radius;
+
+                                Text {
+                                    x: Theme.spacing-md;
+                                    width: parent.width - 116px;
+                                    text: "Just My Socks";
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-size-body;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    x: parent.width - 104px;
+                                    width: 92px;
+                                    text: Strings.read-only;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-size-caption;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
                                 }
                             }
                         }
@@ -118,6 +144,9 @@ export component AccountEditorPage inherits Rectangle {
                             FormLabel { text: Strings.account-name; height: 18px; }
                             LineEdit {
                                 text <=> root.account-name;
+                                min-height: Theme.control-height-md;
+                                max-height: Theme.control-height-md;
+                                font-size: Theme.font-size-body;
                                 enabled: !root.is-testing && !root.is-saving;
                                 edited => {
                                     root.has-unsaved-changes = true;
@@ -144,19 +173,28 @@ export component AccountEditorPage inherits Rectangle {
                         }
 
                         HorizontalLayout {
-                            height: 38px;
+                            height: Theme.control-height-md;
+                            spacing: Theme.spacing-md;
+                            cross-axis-alignment: center;
                             Text {
                                 text: Strings.account-enabled;
-                                color: Theme.text-secondary;
+                                color: Theme.text-primary;
                                 font-size: Theme.body-font-size;
+                                font-weight: 500;
                                 vertical-alignment: center;
                             }
                             Rectangle { horizontal-stretch: 1; }
-                            AppButton {
+                            Text {
                                 text: root.enabled ? Strings.enabled : Strings.disabled;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-size-caption;
+                                vertical-alignment: center;
+                            }
+                            AppSwitch {
+                                checked <=> root.enabled;
+                                label: Strings.account-enabled;
                                 enabled: !root.is-testing && !root.is-saving;
-                                clicked => {
-                                    root.enabled = !root.enabled;
+                                toggled => {
                                     root.has-unsaved-changes = true;
                                 }
                             }
@@ -164,49 +202,70 @@ export component AccountEditorPage inherits Rectangle {
 
                         Rectangle {
                             visible: root.test-status != "";
-                            height: root.test-status != "" ? 116px : 0px;
+                            height: root.test-status != "" ? 78px : 0px;
                             background: Theme.surface-muted;
                             border-color: Theme.border;
                             border-width: 1px;
                             border-radius: 12px;
 
                             VerticalLayout {
-                                padding: 14px;
-                                spacing: 5px;
-                                Text { text: root.test-status; font-weight: 700; color: Theme.text-primary; overflow: elide; }
-                                Text { visible: root.test-total != ""; text: Strings.traffic-total + ": " + root.test-total; color: Theme.text-secondary; overflow: elide; }
-                                Text { visible: root.test-used != ""; text: Strings.traffic-used + ": " + root.test-used; color: Theme.text-secondary; overflow: elide; }
-                                Text { visible: root.test-remaining != ""; text: Strings.traffic-remaining + ": " + root.test-remaining; color: Theme.text-secondary; overflow: elide; }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            height: 36px;
-                            alignment: end;
-                            spacing: 8px;
-                            AppButton {
-                                text: root.is-testing ? Strings.testing : Strings.test-connection;
-                                enabled: !root.is-testing && !root.is-saving;
-                                clicked => { root.test-requested(); }
-                            }
-                            AppButton {
-                                text: Strings.cancel;
-                                enabled: !root.is-testing && !root.is-saving;
-                                clicked => {
-                                    if (root.has-unsaved-changes) {
-                                        root.confirm-discard = true;
-                                    } else {
-                                        root.back-requested();
-                                    }
+                                padding: Theme.spacing-md;
+                                spacing: Theme.spacing-sm;
+                                Text {
+                                    height: 20px;
+                                    text: root.test-status;
+                                    font-weight: 700;
+                                    color: Theme.text-primary;
+                                    overflow: elide;
+                                }
+                                HorizontalLayout {
+                                    height: 18px;
+                                    spacing: Theme.spacing-lg;
+                                    Text { horizontal-stretch: 1; visible: root.test-total != ""; text: Strings.traffic-total + ": " + root.test-total; color: Theme.text-secondary; overflow: elide; }
+                                    Text { horizontal-stretch: 1; visible: root.test-used != ""; text: Strings.traffic-used + ": " + root.test-used; color: Theme.text-secondary; overflow: elide; }
+                                    Text { horizontal-stretch: 1; visible: root.test-remaining != ""; text: Strings.traffic-remaining + ": " + root.test-remaining; color: Theme.text-secondary; overflow: elide; }
                                 }
                             }
-                            AppButton {
-                                text: root.is-saving ? Strings.saving : Strings.save;
-                                kind: 1;
-                                enabled: !root.is-testing && !root.is-saving;
-                                clicked => { root.save-requested(); }
-                            }
                         }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: 58px;
+            alignment: center;
+
+            editor-actions := Rectangle {
+                width: min(root.width, Theme.editor-content-max-width);
+                horizontal-stretch: 0;
+                background: Theme.surface;
+                border-color: Theme.border;
+                border-width: 1px;
+                border-radius: Theme.control-radius;
+
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: Theme.spacing-sm;
+
+                    AppButton {
+                        text: root.is-testing ? Strings.testing : Strings.test-connection;
+                        enabled: !root.is-testing && !root.is-saving;
+                        clicked => { root.test-requested(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    AppButton {
+                        width: 84px;
+                        text: Strings.cancel;
+                        enabled: !root.is-testing && !root.is-saving;
+                        clicked => { root.request-close(); }
+                    }
+                    AppButton {
+                        width: 96px;
+                        text: root.is-saving ? Strings.saving : Strings.save;
+                        kind: 1;
+                        enabled: !root.is-testing && !root.is-saving;
+                        clicked => { root.save-requested(); }
                     }
                 }
             }

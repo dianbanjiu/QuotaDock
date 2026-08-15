@@ -1318,10 +1318,17 @@ mod tests {
         assert!(!details.contains("DetailRow { label: Strings.status"));
         assert!(details.contains("assets/icons/refresh.svg"));
         assert!(details.contains("assets/icons/edit.svg"));
-        assert!(editor.contains("ComboBox"));
         assert!(editor.contains("test-requested"));
         assert!(editor.contains("save-requested"));
         assert!(editor.contains("delete-requested(string, string)"));
+        assert!(editor.contains("Theme.editor-content-max-width"));
+        assert!(editor.contains("form-layout.preferred-height"));
+        assert!(editor.contains("editor-actions := Rectangle"));
+        assert!(editor.contains("AppSwitch"));
+        assert!(editor.contains("Strings.read-only"));
+        assert!(editor.contains("height: root.test-status != \"\" ? 78px : 0px"));
+        assert!(!editor.contains("ComboBox"));
+        assert!(!editor.contains("? 128px"));
         assert!(settings.contains("SettingsSection"));
         assert!(settings.contains("Strings.settings-automatic"));
         assert!(settings.contains("error-message"));

@@ -217,6 +217,44 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
     assert!(!tooltip.get_visible());
     assert!(!tooltip.get_pending());
 
+    // Editor actions remain visible at the minimum height, even with test results and scrolling.
+    window.set_current_page(3);
+    window.set_editor_test_status("Connection succeeded".into());
+    window.set_editor_test_total("100.00 GB".into());
+    window.set_editor_test_used("27.35 GB".into());
+    window.set_editor_test_remaining("72.65 GB".into());
+    for locale_index in 0..=2 {
+        window.global::<Strings>().set_locale_index(locale_index);
+        for width in [760, 1_200] {
+            software_window.set_size(PhysicalSize::new(width, HEIGHT));
+            window.window().set_size(PhysicalSize::new(width, HEIGHT));
+            let pixels = render(&software_window, width);
+            let primary_button_row = (430..470)
+                .map(|y| green_pixels_in_row(&pixels, width, y, 0, width))
+                .max()
+                .unwrap_or_default();
+            assert!(
+                primary_button_row > 80,
+                "fixed editor save button width: {primary_button_row} at {width}px"
+            );
+        }
+    }
+    software_window
+        .window()
+        .dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(380.0, 280.0),
+            delta_x: 0.0,
+            delta_y: -2_000.0,
+        });
+    let pixels = render(&software_window, 1_200);
+    assert!(
+        (430..470)
+            .map(|y| green_pixels_in_row(&pixels, 1_200, y, 0, 1_200))
+            .max()
+            .unwrap_or_default()
+            > 80
+    );
+
     // Details stay bounded on wide windows and the progress fill represents remaining traffic.
     window.set_details_account(sample_account());
     window.set_details_has_account(true);

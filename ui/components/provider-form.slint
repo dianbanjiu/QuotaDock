@@ -15,9 +15,9 @@ export component ProviderForm inherits VerticalBox {
     visible: root.provider-index == 0;
     spacing: 7px;
 
-    Text { text: Strings.query-url; font-size: 12px; color: Theme.text-secondary; }
+    Text { text: Strings.query-url; height: 18px; font-size: Theme.font-size-caption; color: Theme.text-secondary; }
     HorizontalBox {
-        height: 40px;
+        height: Theme.control-height-md;
         spacing: 8px;
 
         Rectangle {
@@ -45,6 +45,7 @@ export component ProviderForm inherits VerticalBox {
                 height: parent.height;
                 enabled: root.control-enabled;
                 text <=> root.query-url;
+                font-size: Theme.font-size-body;
                 edited => {
                     root.query-url-error = "";
                     root.form-edited();
@@ -64,7 +65,7 @@ export component ProviderForm inherits VerticalBox {
         visible: root.query-url-error != "";
         text: root.query-url-error;
         height: root.query-url-error != "" ? 18px : 0px;
-        font-size: 12px;
+        font-size: Theme.font-size-caption;
         color: Theme.error-accent;
         overflow: elide;
     }

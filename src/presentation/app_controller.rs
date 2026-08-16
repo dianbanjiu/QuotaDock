@@ -1228,6 +1228,7 @@ mod tests {
         let overview = include_str!("../../ui/pages/overview-page.slint");
         let details = include_str!("../../ui/pages/account-details-page.slint");
         let editor = include_str!("../../ui/pages/account-editor-page.slint");
+        let provider_form = include_str!("../../ui/components/provider-form.slint");
         let settings = include_str!("../../ui/pages/settings-page.slint");
         let settings_section = include_str!("../../ui/components/settings-section.slint");
         let setting_row = include_str!("../../ui/components/setting-row.slint");
@@ -1337,6 +1338,9 @@ mod tests {
         assert!(editor.contains("height: root.test-status != \"\" ? 78px : 0px"));
         assert!(!editor.contains("ComboBox"));
         assert!(!editor.contains("? 128px"));
+        assert_eq!(provider_form.matches("padding: 0px").count(), 2);
+        assert!(provider_form.contains("min-height: Theme.control-height-md"));
+        assert!(provider_form.contains("max-height: Theme.control-height-md"));
         assert!(settings.contains("SettingsSection"));
         assert!(settings.contains("Strings.settings-automatic"));
         assert!(settings.contains("error-message"));

@@ -262,6 +262,14 @@ fn overview_tooltips_and_settings_render_at_all_acceptance_widths() {
             );
         }
     }
+    let pixels = render(&software_window, 1_200);
+    // The URL field shares the form's 160px content edge at 1200px and keeps enough
+    // vertical border to represent a 36px rounded control instead of a padded 20px row.
+    let query_url_left_edge = non_surface_pixels(&pixels, 1_200, 160, 330, 161, 380);
+    assert!(
+        query_url_left_edge >= 18,
+        "aligned query URL edge height: {query_url_left_edge}"
+    );
     software_window
         .window()
         .dispatch_event(WindowEvent::PointerScrolled {

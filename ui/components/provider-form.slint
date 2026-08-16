@@ -13,14 +13,18 @@ export component ProviderForm inherits VerticalBox {
     callback form-edited();
 
     visible: root.provider-index == 0;
+    padding: 0px;
     spacing: 7px;
 
     Text { text: Strings.query-url; height: 18px; font-size: Theme.font-size-caption; color: Theme.text-secondary; }
     HorizontalBox {
         height: Theme.control-height-md;
+        padding: 0px;
         spacing: 8px;
 
         Rectangle {
+            min-height: Theme.control-height-md;
+            max-height: Theme.control-height-md;
             horizontal-stretch: 1;
 
             Rectangle {
